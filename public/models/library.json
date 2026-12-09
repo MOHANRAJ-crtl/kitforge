@@ -1,0 +1,492 @@
+[
+  {
+    "id": "cricket-kit",
+    "model": "/models/cricket-kit.glb",
+    "regions": [
+      "back",
+      "bottom back",
+      "bottom collar",
+      "bottom front",
+      "collar",
+      "cuff",
+      "front",
+      "left sleeve",
+      "right sleeve"
+    ],
+    "uv": "UV0 per printable panel",
+    "material": "knit-normal + knit-roughness + printable base colour",
+    "printable": [
+      "back",
+      "front",
+      "left sleeve",
+      "right sleeve"
+    ]
+  },
+  {
+    "id": "cycling",
+    "model": "/models/cycling.glb",
+    "regions": [
+      "back",
+      "collar",
+      "cuff",
+      "front",
+      "left sleeve",
+      "right sleeve"
+    ],
+    "uv": "UV0 per printable panel",
+    "material": "knit-normal + knit-roughness + printable base colour",
+    "printable": [
+      "back",
+      "front",
+      "left sleeve",
+      "right sleeve"
+    ]
+  },
+  {
+    "id": "football",
+    "model": "/models/football.glb",
+    "regions": [
+      "back",
+      "collar",
+      "cuff",
+      "front",
+      "left sleeve",
+      "right sleeve"
+    ],
+    "uv": "UV0 per printable panel",
+    "material": "knit-normal + knit-roughness + printable base colour",
+    "printable": [
+      "back",
+      "front",
+      "left sleeve",
+      "right sleeve"
+    ]
+  },
+  {
+    "id": "hoodie",
+    "model": "/models/hoodie.glb",
+    "regions": [
+      "back",
+      "collar",
+      "cuff",
+      "front",
+      "hood",
+      "left sleeve",
+      "right sleeve"
+    ],
+    "uv": "UV0 per printable panel",
+    "material": "knit-normal + knit-roughness + printable base colour",
+    "printable": [
+      "back",
+      "front",
+      "left sleeve",
+      "right sleeve"
+    ]
+  },
+  {
+    "id": "jersey",
+    "model": "/models/jersey.glb",
+    "regions": [
+      "back",
+      "collar",
+      "cuff",
+      "front",
+      "left sleeve",
+      "right sleeve"
+    ],
+    "uv": "UV0 per printable panel",
+    "material": "knit-normal + knit-roughness + printable base colour",
+    "printable": [
+      "back",
+      "front",
+      "left sleeve",
+      "right sleeve"
+    ]
+  },
+  {
+    "id": "kit",
+    "model": "/models/kit.glb",
+    "regions": [
+      "back",
+      "bottom back",
+      "bottom collar",
+      "bottom front",
+      "collar",
+      "cuff",
+      "front",
+      "left sleeve",
+      "right sleeve"
+    ],
+    "uv": "UV0 per printable panel",
+    "material": "knit-normal + knit-roughness + printable base colour",
+    "printable": [
+      "back",
+      "front",
+      "left sleeve",
+      "right sleeve"
+    ]
+  },
+  {
+    "id": "long-crew",
+    "model": "/models/long-crew.glb",
+    "regions": [
+      "back",
+      "collar",
+      "cuff",
+      "front",
+      "left sleeve",
+      "right sleeve"
+    ],
+    "uv": "UV0 per printable panel",
+    "material": "knit-normal + knit-roughness + printable base colour",
+    "printable": [
+      "back",
+      "front",
+      "left sleeve",
+      "right sleeve"
+    ]
+  },
+  {
+    "id": "long-mandarin",
+    "model": "/models/long-mandarin.glb",
+    "regions": [
+      "back",
+      "collar",
+      "cuff",
+      "front",
+      "left sleeve",
+      "right sleeve"
+    ],
+    "uv": "UV0 per printable panel",
+    "material": "knit-normal + knit-roughness + printable base colour",
+    "printable": [
+      "back",
+      "front",
+      "left sleeve",
+      "right sleeve"
+    ]
+  },
+  {
+    "id": "long-polo",
+    "model": "/models/long-polo.glb",
+    "regions": [
+      "back",
+      "collar",
+      "cuff",
+      "front",
+      "left sleeve",
+      "right sleeve"
+    ],
+    "uv": "UV0 per printable panel",
+    "material": "knit-normal + knit-roughness + printable base colour",
+    "printable": [
+      "back",
+      "front",
+      "left sleeve",
+      "right sleeve"
+    ]
+  },
+  {
+    "id": "long-v",
+    "model": "/models/long-v.glb",
+    "regions": [
+      "back",
+      "collar",
+      "cuff",
+      "front",
+      "left sleeve",
+      "right sleeve"
+    ],
+    "uv": "UV0 per printable panel",
+    "material": "knit-normal + knit-roughness + printable base colour",
+    "printable": [
+      "back",
+      "front",
+      "left sleeve",
+      "right sleeve"
+    ]
+  },
+  {
+    "id": "long",
+    "model": "/models/long.glb",
+    "regions": [
+      "back",
+      "collar",
+      "cuff",
+      "front",
+      "left sleeve",
+      "right sleeve"
+    ],
+    "uv": "UV0 per printable panel",
+    "material": "knit-normal + knit-roughness + printable base colour",
+    "printable": [
+      "back",
+      "front",
+      "left sleeve",
+      "right sleeve"
+    ]
+  },
+  {
+    "id": "polo",
+    "model": "/models/polo.glb",
+    "regions": [
+      "back",
+      "collar",
+      "cuff",
+      "front",
+      "left sleeve",
+      "right sleeve"
+    ],
+    "uv": "UV0 per printable panel",
+    "material": "knit-normal + knit-roughness + printable base colour",
+    "printable": [
+      "back",
+      "front",
+      "left sleeve",
+      "right sleeve"
+    ]
+  },
+  {
+    "id": "short-crew",
+    "model": "/models/short-crew.glb",
+    "regions": [
+      "back",
+      "collar",
+      "cuff",
+      "front",
+      "left sleeve",
+      "right sleeve"
+    ],
+    "uv": "UV0 per printable panel",
+    "material": "knit-normal + knit-roughness + printable base colour",
+    "printable": [
+      "back",
+      "front",
+      "left sleeve",
+      "right sleeve"
+    ]
+  },
+  {
+    "id": "short-mandarin",
+    "model": "/models/short-mandarin.glb",
+    "regions": [
+      "back",
+      "collar",
+      "cuff",
+      "front",
+      "left sleeve",
+      "right sleeve"
+    ],
+    "uv": "UV0 per printable panel",
+    "material": "knit-normal + knit-roughness + printable base colour",
+    "printable": [
+      "back",
+      "front",
+      "left sleeve",
+      "right sleeve"
+    ]
+  },
+  {
+    "id": "short-polo",
+    "model": "/models/short-polo.glb",
+    "regions": [
+      "back",
+      "collar",
+      "cuff",
+      "front",
+      "left sleeve",
+      "right sleeve"
+    ],
+    "uv": "UV0 per printable panel",
+    "material": "knit-normal + knit-roughness + printable base colour",
+    "printable": [
+      "back",
+      "front",
+      "left sleeve",
+      "right sleeve"
+    ]
+  },
+  {
+    "id": "short-v",
+    "model": "/models/short-v.glb",
+    "regions": [
+      "back",
+      "collar",
+      "cuff",
+      "front",
+      "left sleeve",
+      "right sleeve"
+    ],
+    "uv": "UV0 per printable panel",
+    "material": "knit-normal + knit-roughness + printable base colour",
+    "printable": [
+      "back",
+      "front",
+      "left sleeve",
+      "right sleeve"
+    ]
+  },
+  {
+    "id": "shorts",
+    "model": "/models/shorts.glb",
+    "regions": [
+      "back",
+      "collar",
+      "front"
+    ],
+    "uv": "UV0 per printable panel",
+    "material": "knit-normal + knit-roughness + printable base colour",
+    "printable": [
+      "back",
+      "front"
+    ]
+  },
+  {
+    "id": "singlet",
+    "model": "/models/singlet.glb",
+    "regions": [
+      "back",
+      "collar",
+      "front"
+    ],
+    "uv": "UV0 per printable panel",
+    "material": "knit-normal + knit-roughness + printable base colour",
+    "printable": [
+      "back",
+      "front"
+    ]
+  },
+  {
+    "id": "sleeveless",
+    "model": "/models/sleeveless.glb",
+    "regions": [
+      "back",
+      "collar",
+      "front"
+    ],
+    "uv": "UV0 per printable panel",
+    "material": "knit-normal + knit-roughness + printable base colour",
+    "printable": [
+      "back",
+      "front"
+    ]
+  },
+  {
+    "id": "tank-crew",
+    "model": "/models/tank-crew.glb",
+    "regions": [
+      "back",
+      "collar",
+      "front"
+    ],
+    "uv": "UV0 per printable panel",
+    "material": "knit-normal + knit-roughness + printable base colour",
+    "printable": [
+      "back",
+      "front"
+    ]
+  },
+  {
+    "id": "tank-mandarin",
+    "model": "/models/tank-mandarin.glb",
+    "regions": [
+      "back",
+      "collar",
+      "front"
+    ],
+    "uv": "UV0 per printable panel",
+    "material": "knit-normal + knit-roughness + printable base colour",
+    "printable": [
+      "back",
+      "front"
+    ]
+  },
+  {
+    "id": "tank-polo",
+    "model": "/models/tank-polo.glb",
+    "regions": [
+      "back",
+      "collar",
+      "front"
+    ],
+    "uv": "UV0 per printable panel",
+    "material": "knit-normal + knit-roughness + printable base colour",
+    "printable": [
+      "back",
+      "front"
+    ]
+  },
+  {
+    "id": "tank-v",
+    "model": "/models/tank-v.glb",
+    "regions": [
+      "back",
+      "collar",
+      "front"
+    ],
+    "uv": "UV0 per printable panel",
+    "material": "knit-normal + knit-roughness + printable base colour",
+    "printable": [
+      "back",
+      "front"
+    ]
+  },
+  {
+    "id": "tracksuit",
+    "model": "/models/tracksuit.glb",
+    "regions": [
+      "back",
+      "bottom back",
+      "bottom collar",
+      "bottom front",
+      "collar",
+      "cuff",
+      "front",
+      "left sleeve",
+      "right sleeve"
+    ],
+    "uv": "UV0 per printable panel",
+    "material": "knit-normal + knit-roughness + printable base colour",
+    "printable": [
+      "back",
+      "front",
+      "left sleeve",
+      "right sleeve"
+    ]
+  },
+  {
+    "id": "trousers",
+    "model": "/models/trousers.glb",
+    "regions": [
+      "back",
+      "collar",
+      "front"
+    ],
+    "uv": "UV0 per printable panel",
+    "material": "knit-normal + knit-roughness + printable base colour",
+    "printable": [
+      "back",
+      "front"
+    ]
+  },
+  {
+    "id": "vneck",
+    "model": "/models/vneck.glb",
+    "regions": [
+      "back",
+      "collar",
+      "cuff",
+      "front",
+      "left sleeve",
+      "right sleeve"
+    ],
+    "uv": "UV0 per printable panel",
+    "material": "knit-normal + knit-roughness + printable base colour",
+    "printable": [
+      "back",
+      "front",
+      "left sleeve",
+      "right sleeve"
+    ]
+  }
+]

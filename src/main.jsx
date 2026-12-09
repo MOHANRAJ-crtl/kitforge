@@ -1,0 +1,456 @@
+import '@fontsource/barlow-condensed/700.css'
+import { lazy, Suspense, useEffect, useState } from 'react'
+import { createRoot } from 'react-dom/client'
+import {
+  BrowserRouter,
+  Link,
+  NavLink,
+  Route,
+  Routes,
+  useLocation,
+  useNavigate,
+  useParams,
+  useSearchParams,
+} from 'react-router-dom'
+import {
+  ChevronDown,
+  Heart,
+  Menu,
+  Search,
+  ShoppingBag,
+  UserRound,
+  X,
+} from 'lucide-react'
+import '@fontsource-variable/inter'
+import './style.css'
+import seed from './seed.json'
+import { api, ProductCard, readStore, writeStore } from './shared'
+import { Home, Product, Shop, Sports } from './storefront'
+import {
+  Account,
+  Admin,
+  Bulk,
+  Cart,
+  Checkout,
+  Order,
+  SignIn,
+  Tracking,
+} from './commerce'
+
+const Studio = lazy(() => import('./studio'))
+const Render = lazy(() => import('./render'))
+function Brand() {
+  return (
+    <Link className="brand" to="/" aria-label="KITFORGE home">
+      <img src="/art/kf.svg" alt="" />
+      <span>KITFORGE</span>
+    </Link>
+  )
+}
+function Nav({ sports, count }) {
+  const [menu, setMenu] = useState('')
+  const [query, setQuery] = useState('')
+  const location = useLocation()
+  const navigate = useNavigate()
+  useEffect(() => {
+    setMenu('')
+  }, [location.key])
+  useEffect(() => {
+    const dismiss = (e) => {
+      if (e.key === 'Escape') setMenu('')
+    }
+    document.addEventListener('keydown', dismiss)
+    return () => document.removeEventListener('keydown', dismiss)
+  }, [])
+  const toggle = (name) => setMenu((current) => (current === name ? '' : name))
+  const groups = [...new Set(sports.map((x) => x.group))]
+  return (
+    <header className="header">
+      <div className="header-inner">
+        <Brand />
+        <nav
+          className={`main-nav ${menu === 'mobile' ? 'mobile-open' : ''}`}
+          aria-label="Main navigation"
+        >
+          <NavLink className="design-link" to="/studio">
+            Design Your Kit
+          </NavLink>
+          <button
+            onClick={() => toggle('teamwear')}
+            aria-expanded={menu === 'teamwear'}
+          >
+            Teamwear <ChevronDown size={14} />
+          </button>
+          <button
+            onClick={() => toggle('sports')}
+            aria-expanded={menu === 'sports'}
+          >
+            Sports <ChevronDown size={14} />
+          </button>
+          <NavLink to="/shop">Shop</NavLink>
+          <NavLink to="/bulk">Bulk Orders</NavLink>
+        </nav>
+        <div className="nav-actions">
+          <button
+            aria-label="Search"
+            onClick={() => toggle('search')}
+            aria-expanded={menu === 'search'}
+          >
+            <Search />
+          </button>
+          <Link to="/account" aria-label="Account">
+            <UserRound />
+          </Link>
+          <Link
+            to="/cart"
+            className="nav-bag"
+            aria-label={`Shopping bag, ${count} items`}
+          >
+            <ShoppingBag />
+            <span>{count}</span>
+          </Link>
+          <button
+            className="mobile-menu"
+            aria-label="Menu"
+            onClick={() => toggle('mobile')}
+            aria-expanded={menu === 'mobile'}
+          >
+            {menu === 'mobile' ? <X /> : <Menu />}
+          </button>
+        </div>
+      </div>
+      {menu === 'search' && (
+        <form
+          className="nav-panel nav-search"
+          onSubmit={(e) => {
+            e.preventDefault()
+            setMenu('')
+            navigate(`/shop?q=${encodeURIComponent(query.trim())}`)
+          }}
+        >
+          <label className="search-field">
+            <Search size={20} />
+            <input
+              autoFocus
+              type="search"
+              placeholder="Search sports, products and teamwear"
+              aria-label="Search catalogue"
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+            />
+          </label>
+          <button className="button lime">Search</button>
+        </form>
+      )}
+      {menu === 'teamwear' && (
+        <div className="nav-panel nav-links">
+          <Link to="/shop">All teamwear</Link>
+          <Link to="/shop?kind=Polo+jersey">Polo jerseys</Link>
+          <Link to="/shop?kind=Match+shorts">Match shorts</Link>
+          <Link to="/bulk">Team & bulk orders</Link>
+        </div>
+      )}
+      {menu === 'sports' && (
+        <div className="nav-panel">
+          <div className="mega">
+            {groups.map((group) => (
+              <div key={group}>
+                <strong>{group}</strong>
+                {sports
+                  .filter((x) => x.group === group)
+                  .map((s) => (
+                    <Link key={s.id} to={`/sports/${s.id}`}>
+                      {s.name}
+                    </Link>
+                  ))}
+              </div>
+            ))}
+          </div>
+          <Link className="button lime" to="/sports">
+            View All Sports
+          </Link>
+        </div>
+      )}
+    </header>
+  )
+}
+const pages = {
+  about: [
+    'About KITFORGE',
+    'KITFORGE brings sportswear and team personalization together in a single catalogue and 3D designer.',
+  ],
+  shipping: [
+    'Shipping policy',
+    'Demo shipping uses a ₹99 charge for subtotals under ₹1,999. India is the supported destination in this installation. Delivery timelines and carrier terms can be set before launch.',
+  ],
+  returns: [
+    'Return policy',
+    'The merchant’s returns and custom-product policies will appear here when available.',
+  ],
+  privacy: [
+    'Privacy policy',
+    'The local installation stores account, design and order data to support the storefront. The merchant’s privacy notice will appear here when available.',
+  ],
+  terms: [
+    'Terms and conditions',
+    'This installation supports demonstration products and orders. Merchant terms will appear here when available.',
+  ],
+  contact: [
+    'Contact',
+    'For team orders or a quote, use the Bulk Orders form. Store contact details will appear here when available.',
+  ],
+  social: [
+    'Social media',
+    'KITFORGE social profiles will appear here when official profile URLs are available.',
+  ],
+}
+function Footer() {
+  return (
+    <footer className="footer">
+      <div className="footer-grid">
+        <div>
+          <Brand />
+          <p>Custom performance sportswear for athletes and teams.</p>
+        </div>
+        <div>
+          <strong>Shop</strong>
+          <Link to="/sports">Shop by sport</Link>
+          <Link to="/shop">Teamwear</Link>
+          <Link to="/studio">3D Designer</Link>
+          <Link to="/bulk">Bulk Orders</Link>
+        </div>
+        <div>
+          <strong>Support</strong>
+          <Link to="/tracking">Order tracking</Link>
+          <Link to="/info/contact">Contact</Link>
+          <Link to="/info/shipping">Shipping policy</Link>
+          <Link to="/info/returns">Return policy</Link>
+        </div>
+        <div>
+          <strong>KITFORGE</strong>
+          <Link to="/info/about">About us</Link>
+          <Link to="/info/privacy">Privacy policy</Link>
+          <Link to="/info/terms">Terms and conditions</Link>
+          <Link to="/info/social">Social media</Link>
+        </div>
+      </div>
+      <div className="footer-end">
+        <span>Designed by you. Built for the game.</span>
+        <span>© {new Date().getFullYear()} KitForge</span>
+      </div>
+    </footer>
+  )
+}
+function Info() {
+  const { page } = useParams()
+  const item = pages[page]
+  return item ? (
+    <main className="section interior narrow">
+      <h1>{item[0]}</h1>
+      <p>{item[1]}</p>
+      {page === 'contact' && (
+        <Link className="button lime" to="/bulk">
+          Request a Quote
+        </Link>
+      )}
+    </main>
+  ) : (
+    <Missing />
+  )
+}
+function Missing() {
+  return (
+    <main className="section interior">
+      <h1>Page not found.</h1>
+      <Link className="button lime" to="/shop">
+        Browse the shop
+      </Link>
+    </main>
+  )
+}
+function SportRoute(props) {
+  const { id } = useParams()
+  const sport = props.sports.find((x) => x.id === id)
+  return sport ? <Shop key={id} {...props} sport={sport} /> : <Missing />
+}
+function ProductRoute(props) {
+  const { id } = useParams()
+  const p = props.products.find((x) => x.id === id)
+  return p ? <Product key={id} {...props} p={p} /> : <Missing />
+}
+function StudioRoute(props) {
+  const { id } = useParams()
+  const [params] = useSearchParams()
+  const product = props.products.find((x) => x.id === id)
+  return product ? (
+    <Studio
+      key={id}
+      {...props}
+      {...{ product }}
+      chosenColor={params.get('color')}
+      designId={params.get('design')}
+    />
+  ) : (
+    <Missing />
+  )
+}
+function App() {
+  const [catalogue, setCatalogue] = useState(seed)
+  const [session, setSessionState] = useState(() => readStore('session', null))
+  const [cart, setCartState] = useState(() => readStore('cart', []).filter(item => item.product !== 'cricket-3'))
+  const [wishlist, setWishlist] = useState(() => readStore('wishlist', []))
+  const [alert, setAlert] = useState('')
+  const loc = useLocation()
+  const rendering = import.meta.env.DEV && loc.pathname === '/__render'
+  useEffect(() => {
+    window.scrollTo(0, 0)
+  }, [loc.pathname])
+  function refresh() {
+    api('/catalogue')
+      .then(setCatalogue)
+      .catch(() => {})
+  }
+  useEffect(() => {
+    if (!rendering) refresh()
+  }, [rendering])
+  function setSession(value) {
+    writeStore('session', value)
+    setSessionState(value)
+  }
+  function setCart(value) {
+    writeStore('cart', value)
+    setCartState(value)
+  }
+  function add(item) {
+    if (cart.length >= 40)
+      throw new Error('Your bag can hold up to 40 entries.')
+    setCart([...cart, { ...item, key: crypto.randomUUID() }])
+  }
+  function toggle(id) {
+    const value = wishlist.includes(id)
+      ? wishlist.filter((x) => x !== id)
+      : [...wishlist, id]
+    try {
+      writeStore('wishlist', value)
+      setWishlist(value)
+    } catch (err) {
+      setAlert(err.message)
+    }
+  }
+  const props = { ...catalogue, wishlist, toggle }
+  return (
+    <>
+      {!rendering && (
+        <>
+          <a className="skip" href="#content">
+            Skip to content
+          </a>
+          <Nav
+            sports={catalogue.sports}
+            count={cart.reduce((sum, item) => sum + item.quantity, 0)}
+          />
+          {alert && (
+            <div role="alert" className="site-alert">
+              {alert}
+              <button onClick={() => setAlert('')} aria-label="Dismiss">
+                <X size={18} />
+              </button>
+            </div>
+          )}
+        </>
+      )}
+      <div id="content">
+        <Suspense
+          fallback={<main className="section interior">Loading KITFORGE…</main>}
+        >
+          <Routes>
+            <Route path="/" element={<Home {...props} />} />
+            <Route path="/sports" element={<Sports {...props} />} />
+            <Route path="/sports/:id" element={<SportRoute {...props} />} />
+            <Route path="/shop" element={<Shop {...props} />} />
+            <Route
+              path="/product/:id"
+              element={<ProductRoute {...props} add={add} />}
+            />
+            <Route path="/studio" element={<Shop {...props} designOnly />} />
+            <Route
+              path="/studio/:id"
+              element={<StudioRoute {...props} {...{ session, add }} />}
+            />
+            <Route
+              path="/cart"
+              element={<Cart {...props} {...{ cart, setCart }} />}
+            />
+            <Route
+              path="/checkout"
+              element={<Checkout {...props} {...{ cart, setCart, session }} />}
+            />
+            <Route path="/tracking" element={<Tracking />} />
+            <Route
+              path="/orders/:id"
+              element={
+                <Order
+                  {...{ session }}
+                  carrierTracking={catalogue.carrierTracking}
+                />
+              }
+            />
+            <Route
+              path="/signin"
+              element={<SignIn {...{ session, setSession }} />}
+            />
+            <Route
+              path="/account"
+              element={<Account {...{ session, setSession }} />}
+            />
+            <Route
+              path="/bulk"
+              element={<Bulk {...props} {...{ session }} />}
+            />
+            <Route
+              path="/admin"
+              element={<Admin {...{ session, refresh }} />}
+            />
+            <Route path="/info/:page" element={<Info />} />
+            <Route
+              path="/wishlist"
+              element={
+                <main className="section interior">
+                  <h1>
+                    <Heart /> Your wishlist.
+                  </h1>
+                  {catalogue.products.some((x) => wishlist.includes(x.id)) ? (
+                    <div className="product-grid">
+                      {catalogue.products
+                        .filter((x) => wishlist.includes(x.id))
+                        .map((p) => (
+                          <ProductCard
+                            key={p.id}
+                            {...{ p, wishlist, toggle }}
+                          />
+                        ))}
+                    </div>
+                  ) : (
+                    <p className="empty">
+                      Save products you like to find them here later.
+                    </p>
+                  )}
+                </main>
+              }
+            />
+            {import.meta.env.DEV && (
+              <Route path="/__render" element={<Render />} />
+            )}
+            <Route path="*" element={<Missing />} />
+          </Routes>
+        </Suspense>
+      </div>
+      {!rendering && !/^\/studio\//.test(loc.pathname) && <Footer />}
+    </>
+  )
+}
+createRoot(document.getElementById('root')).render(
+  <BrowserRouter>
+    <App />
+  </BrowserRouter>,
+)

@@ -1,0 +1,125 @@
+import { Link } from 'react-router-dom'
+import { ArrowUpRight, Heart, Shirt } from 'lucide-react'
+
+export const money = (value) =>
+  new Intl.NumberFormat('en-IN', {
+    style: 'currency',
+    currency: 'INR',
+    maximumFractionDigits: 0,
+  }).format(value)
+export function readStore(key, fallback) {
+  try {
+    return JSON.parse(localStorage.getItem(`kitforge:${key}`)) ?? fallback
+  } catch {
+    return fallback
+  }
+}
+export function writeStore(key, value) {
+  try {
+    localStorage.setItem(`kitforge:${key}`, JSON.stringify(value))
+  } catch {
+    throw new Error(
+      'This device is out of storage. Remove an old design or cart item and try again.',
+    )
+  }
+}
+export async function api(path, { method = 'GET', body } = {}, session) {
+  const response = await fetch(`/api${path}`, {
+    method,
+    headers: {
+      ...(body ? { 'Content-Type': 'application/json' } : {}),
+      ...(session ? { Authorization: `Bearer ${session.token}` } : {}),
+    },
+    body: body ? JSON.stringify(body) : undefined,
+  }).catch(() => {
+    throw new Error(
+      'The KITFORGE server is unavailable. Start the backend and try again.',
+    )
+  })
+  const data = await response.json().catch(() => null)
+  if (!response.ok || data === null) {
+    const detail = data?.detail
+    throw new Error(
+      typeof detail === 'string'
+        ? detail
+        : Array.isArray(detail)
+          ? detail.map((x) => `${x.loc.at(-1)} ${x.msg}`).join('. ')
+          : 'The KITFORGE server is unavailable. Try again.',
+    )
+  }
+  return data
+}
+export function productArt(p,back=false,color=p.colors[0]){
+  const base=(import.meta.env.VITE_PRODUCT_IMAGE_BASE || '/art/products').replace(/\/$/,'')
+  return base+'/'+p.family+'-'+p.colors[0].slice(1)+(color===p.colors[0]?'':'-'+color.slice(1))+'-'+(back?'back':'front')+'.webp'
+}
+export function SportCard({ sport }) {
+  return (
+    <Link className="sport-card" to={`/sports/${sport.id}`}>
+      <div className="sport-picture">
+        {sport.image ? (
+          <img
+            src={sport.image}
+            alt={`KITFORGE ${sport.name} apparel`}
+            loading="lazy"
+          />
+        ) : sport.thumbnail ? (
+          <img
+            className="sport-thumbnail"
+            src={sport.thumbnail}
+            alt=""
+            loading="lazy"
+          />
+        ) : (
+          <div>
+            <Shirt size={38} />
+            <span>{sport.name}</span>
+          </div>
+        )}
+      </div>
+      <div className="sport-caption">
+        <strong>{sport.name}</strong>
+        <span>
+          <ArrowUpRight size={19} />
+        </span>
+      </div>
+    </Link>
+  )
+}
+export function ProductCard({ p, wishlist, toggle }) {
+  const liked = wishlist.includes(p.id)
+  return (
+    <article className="product-card">
+      <div className="product-image">
+        <Link to={`/product/${p.id}`}>
+          <img src={productArt(p)} alt={p.name} loading="lazy" />
+        </Link>
+        <button
+          type="button"
+          onClick={() => toggle(p.id)}
+          aria-label={liked ? 'Remove from wishlist' : 'Add to wishlist'}
+          aria-pressed={liked}
+        >
+          <Heart size={19} fill={liked ? 'currentColor' : 'none'} />
+        </button>
+      </div>
+      <div className="product-copy">
+        <small>{p.sportName}</small>
+        <Link to={`/product/${p.id}`}>
+          <strong>{p.name}</strong>
+        </Link>
+        <div className="product-price">
+          <strong>{money(p.price)}</strong>
+          <div className="swatches">
+            {p.colors.map((color) => (
+              <span key={color} title={color} style={{ background: color }} />
+            ))}
+          </div>
+        </div>
+        <Link className="button outline" to={`/studio/${p.id}`}>
+          Customize Now <ArrowUpRight size={16} />
+        </Link>
+      </div>
+    </article>
+  )
+}

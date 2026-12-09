@@ -1,0 +1,16 @@
+node_modules/
+dist/
+.venv/
+__pycache__/
+*.sqlite3
+.env
+
+.env
+.env.*
+!.env.example
+*.sqlite3*
+*.db
+node_modules/
+.venv/
+dist/
+__pycache__/
