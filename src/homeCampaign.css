@@ -1,30 +1,50 @@
 .live-campaign {
+  position: relative;
+  isolation: isolate;
   display: grid;
-  grid-template-columns: minmax(0, 5fr) minmax(0, 7fr);
+  align-items: center;
+  min-height: clamp(420px, 40vw, 650px);
+  overflow: hidden;
   background: #171b19;
-  color: #fff;
-  min-height: clamp(460px, 41vw, 690px);
+  color: white;
+}
+.brand-film {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: 67% center;
+  z-index: -2;
+}
+.live-campaign::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(90deg, #101611fa 0%, #101611ec 26%, #10161170 52%, #10161115 82%);
+  z-index: -1;
 }
 .live-campaign-copy {
-  grid-area: 1 / 1;
-  align-self: center;
-  padding: clamp(32px, 5vw, 84px) clamp(20px, 3vw, 52px) clamp(32px, 5vw, 84px) var(--gutter);
-  animation: campaign-enter .55s ease-out both;
+  padding: 50px var(--gutter);
+  animation: campaign-enter .5s ease-out both;
 }
-@keyframes campaign-enter { from { opacity: 0; transform: translateY(12px); } }
-.live-campaign-copy .eyebrow, .live-campaign-copy em { color: #c6ff00; }
+@keyframes campaign-enter { from { opacity: 0; transform: translateY(10px); } }
 .motion-home .live-campaign h1 {
-  font-size: clamp(55px, 6.6vw, 112px);
-  margin: 14px 0 22px;
-  line-height: .88;
+  font-family: 'Inter Variable', Inter, sans-serif;
+  font-size: clamp(48px, 6.15vw, 100px);
+  font-weight: 850;
+  text-transform: none;
+  margin: 0;
+  line-height: .95;
+  letter-spacing: -.065em;
 }
-.live-campaign-copy em { font-style: normal; }
-.live-campaign-copy p:not(.eyebrow) { color: #d2d9d4; max-width: 36ch; line-height: 1.6; }
-.live-campaign-copy .actions { margin-top: 28px; }
-.live-campaign-copy .outline { color: white; border-color: #787f79; }
-.live-campaign-copy .outline:hover { color: #171b19; background: white; }
+.live-campaign-copy em { font-style: normal; color: #c6ff00; }
+.live-campaign-copy p { color: #f2f5ee; font-size: clamp(17px, 2vw, 23px); margin: 19px 0 25px; }
+.live-campaign .film-control { border-radius: 50%; padding: 11px; }
+.training-film { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); gap: clamp(18px, 5vw, 70px); align-items: center; background: #fff; }
+.training-film-copy p { max-width: 36ch; }
 .live-campaign-media {
-  grid-area: 1 / 2;
+  aspect-ratio: 16 / 9;
   position: relative;
   isolation: isolate;
   overflow: hidden;
@@ -63,11 +83,56 @@
 .team-demo-qr { display: flex; align-items: center; gap: 14px; margin: 0; padding: 12px; background: white; }
 .team-demo-qr figcaption { display: grid; gap: 3px; }
 @media (max-width: 760px) {
-  .live-campaign { display: flex; flex-direction: column-reverse; min-height: 0; }
-  .live-campaign-media { aspect-ratio: 16/10; }
-  .live-campaign-copy { width: 100%; padding: 28px var(--gutter) 32px; }
+  .live-campaign { min-height: 500px; align-items: end; }
+  .live-campaign::before { background: linear-gradient(0deg, #101611fa 0%, #101611a8 48%, #10161115 84%); }
+  .training-film { grid-template-columns: 1fr; }
+  .live-campaign-copy { padding: 28px var(--gutter) 55px; }
   .motion-home .live-campaign h1 { font-size: clamp(49px, 12vw, 75px); }
   .field-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .photo-sports-header { align-items: start; flex-direction: column; }
   .team-order-panel { grid-template-columns: 1fr; justify-items: start; }
+}
+
+.kit-look-preview {
+  display: grid;
+  grid-template-columns: minmax(0, 1.12fr) minmax(0, 1fr);
+  align-items: center;
+  gap: clamp(24px, 6vw, 90px);
+  background: white;
+}
+.kit-look-stage {
+  display: grid;
+  place-items: center;
+  aspect-ratio: 6 / 4;
+  transition: background-color .3s ease;
+}
+.kit-look-stage img {
+  width: 100%;
+  height: 100%;
+  max-height: clamp(270px, 33vw, 500px);
+  object-fit: contain;
+  animation: campaign-enter .28s ease-out both;
+}
+.kit-look-copy h2 { margin: 0; }
+.kit-look-copy p { color: #4f5b51; }
+.kit-look-options {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 7px;
+  max-width: 390px;
+  margin: 20px 0;
+}
+.kit-look-options button {
+  border: 1px solid #d2d8d1;
+  background: white;
+  padding: 3px 3px 7px;
+  min-width: 0;
+  font-size: 13px;
+  line-height: 1.2;
+}
+.kit-look-options button[aria-pressed="true"] { outline: 2px solid #36532a; outline-offset: -2px; }
+.kit-look-options img { display: block; width: 100%; aspect-ratio: 1.6; object-fit: contain; margin-bottom: 5px; }
+@media (max-width: 760px) {
+  .kit-look-preview { grid-template-columns: 1fr; }
+  .kit-look-stage img { max-height: 290px; }
 }

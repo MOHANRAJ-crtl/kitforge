@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { ArrowRight, ArrowUpRight, Pause, Play } from 'lucide-react'
-import { useReducedMotion } from 'motion/react'
+import { looks } from './looks'
 import './homeCampaign.css'
 
 const media = '/media/home'
@@ -10,15 +10,88 @@ const featured = ['cricket', 'football', 'basketball', 'badminton']
 export function CampaignHero() {
   const video = useRef(null)
   const [playing, setPlaying] = useState(false)
-  const [loading, setLoading] = useState(false)
-  const [failed, setFailed] = useState(false)
-  const reduced = useReducedMotion()
+  const [available, setAvailable] = useState(true)
 
   useEffect(() => {
-    if (reduced === false && !window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
-      video.current.play().catch(() => setLoading(false))
+    const clip = video.current
+    const preference = window.matchMedia('(prefers-reduced-motion: reduce)')
+    function updatePlayback() {
+      if (preference.matches) clip.pause()
+      else clip.play().catch(() => setPlaying(false))
     }
-  }, [reduced])
+    updatePlayback()
+    preference.addEventListener('change', updatePlayback)
+    return () => preference.removeEventListener('change', updatePlayback)
+  }, [])
+
+  function togglePlayback() {
+    if (playing) video.current.pause()
+    else video.current.play().catch(() => setPlaying(false))
+  }
+
+  return (
+    <section className="live-campaign">
+      <video
+        ref={video}
+        className="brand-film"
+        aria-label="KitForge campaign film"
+        poster={`${media}/kitforge-ad.webp`}
+        muted loop playsInline preload="none"
+        onPlaying={() => setPlaying(true)}
+        onPause={() => setPlaying(false)}
+      >
+        <source src={`${media}/kitforge-ad.webm`} type="video/webm" />
+        <source src={`${media}/kitforge-ad.mp4`} type="video/mp4" onError={() => setAvailable(false)} />
+      </video>
+      <div className="live-campaign-copy">
+        <h1>Your team.<br /><em>Your colours.</em></h1>
+        <p>Design custom jerseys in 3D.</p>
+        <Link className="button lime" to="/studio">Design your kit <ArrowUpRight size={19} /></Link>
+      </div>
+      {available && (
+        <button className="film-control" type="button" onClick={togglePlayback} aria-label={playing ? 'Pause KitForge ad' : 'Play KitForge ad'}>
+          {playing ? <Pause size={19} /> : <Play size={19} />}
+        </button>
+      )}
+    </section>
+  )
+}
+
+export function KitLookPreview({ product }) {
+  const [selected, setSelected] = useState(looks[0])
+  if (!product) return null
+
+  const art = look => `/art/looks/${product.family}-${look.id}.webp`
+
+  return (
+    <section className="section kit-look-preview">
+      <div className="kit-look-stage" style={{ backgroundColor: selected.ground }}>
+        <img key={selected.id} src={art(selected)} alt={`${selected.name} jersey design`} loading="lazy" />
+      </div>
+      <div className="kit-look-copy">
+        <h2>Start with a design.</h2>
+        <p>Pick a jersey style, then make it yours in the 3D studio.</p>
+        <div className="kit-look-options" role="group" aria-label="Jersey designs">
+          {looks.map(look => (
+            <button type="button" key={look.id} aria-pressed={selected.id === look.id} onClick={() => setSelected(look)}>
+              <img src={art(look)} alt="" style={{ backgroundColor: look.ground }} loading="lazy" />
+              <span>{look.name}</span>
+            </button>
+          ))}
+        </div>
+        <Link className="button lime" to={`/studio/${product.id}?look=${selected.id}`}>
+          Customize {selected.name} <ArrowUpRight size={18} />
+        </Link>
+      </div>
+    </section>
+  )
+}
+
+export function TrainingFilm() {
+  const video = useRef(null)
+  const [playing, setPlaying] = useState(false)
+  const [loading, setLoading] = useState(false)
+  const [failed, setFailed] = useState(false)
 
   function toggleVideo() {
     if (playing) video.current.pause()
@@ -26,7 +99,7 @@ export function CampaignHero() {
   }
 
   return (
-    <section className="live-campaign">
+    <section className="section training-film">
       <div className="live-campaign-media">
         <video
           ref={video}
@@ -48,14 +121,10 @@ export function CampaignHero() {
           </button>
         )}
       </div>
-      <div className="live-campaign-copy">
-        <p className="eyebrow">Custom teamwear</p>
-        <h1>Wear your<br /><em>team colours.</em></h1>
-        <p>Design custom jerseys in 3D. Add your club crest, choose your colours and build a kit for the whole squad.</p>
-        <div className="actions">
-          <Link className="button lime" to="/studio">Design your kit <ArrowUpRight size={19} /></Link>
-          <Link className="button outline" to="/shop">Browse teamwear <ArrowRight size={19} /></Link>
-        </div>
+      <div className="training-film-copy">
+        <h2>From practice to match day.</h2>
+        <p>Explore custom football jerseys and kits for your whole squad.</p>
+        <Link className="button outline" to="/sports/football">Explore football <ArrowUpRight size={18} /></Link>
       </div>
     </section>
   )

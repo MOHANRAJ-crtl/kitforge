@@ -19,10 +19,9 @@ FAMILIES = {
     "Cricket": (
         "Polo jersey",
         "Round-neck jersey",
-        None,  # Retired cricket-3. Keep subsequent product IDs stable.
-        "Full cricket kit",
+        "Cricket trousers",
     ),
-    "Football": ("V-neck jersey", "Round-neck jersey", "Match shorts", "Full team kit"),
+    "Football": ("V-neck jersey", "Round-neck jersey", "Match shorts"),
     "Basketball": (
         "Sleeveless jersey",
         "Match shorts",
@@ -76,7 +75,7 @@ FAMILIES = {
     "Judo": ("Warm-up top",),
     "Yoga": ("Training T-shirt",),
     "Esports": ("Gaming jersey", "Hoodie"),
-    "Corporate and Event Teamwear": ("Team polo", "Tracksuit", "Warm-up jacket"),
+    "Corporate and Event Teamwear": ("Team polo", None, "Warm-up jacket"),
 }
 PALETTES = [
     ["#171b19", "#c6ff00", "#a2ada8"],

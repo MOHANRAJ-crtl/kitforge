@@ -1,4 +1,4 @@
-import { CampaignHero, SportPhotoGrid, TeamOrderPanel } from './homeCampaign'
+import { CampaignHero, KitLookPreview, SportPhotoGrid, TeamOrderPanel, TrainingFilm } from './homeCampaign'
 import {Inspiration,campaigns} from './editorial'
 import { useState } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
@@ -87,8 +87,8 @@ export function Home({ sports, products, ...card }) {
           </div>
         ))}
       </section>
+      <KitLookPreview product={products.find(p => p.id === 'football-2')} />
       <SportPhotoGrid sports={sports} />
-      <Inspiration product={products.find(p => p.id === 'football-2')} />
       <section className="section white">
         <h2>Trending jersey designs.</h2>
         <p className="section-intro">Choose a design. Make it yours.</p>
@@ -119,6 +119,7 @@ export function Home({ sports, products, ...card }) {
         </div>
         <video controls playsInline loop preload="none" poster="/art/looks/polo-atlas.webp" aria-label="Atlas polo turntable"><source src="/media/atlas-turntable.mp4" type="video/mp4"/></video>
       </section>
+      <TrainingFilm />
       <TeamOrderPanel />
       <section className="section faq">
         <div>

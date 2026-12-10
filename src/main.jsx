@@ -297,7 +297,7 @@ function StudioRoute(props) {
 function App() {
   const [catalogue, setCatalogue] = useState(seed)
   const [session, setSessionState] = useState(() => readStore('session', null))
-  const [cart, setCartState] = useState(() => readStore('cart', []).filter(item => item.product !== 'cricket-3'))
+  const [cart, setCartState] = useState(() => readStore('cart', []).filter(item => seed.products.some(product => product.id === item.product)))
   const [wishlist, setWishlist] = useState(() => readStore('wishlist', []))
   const [alert, setAlert] = useState('')
   const loc = useLocation()
