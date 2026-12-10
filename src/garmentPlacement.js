@@ -1,0 +1,40 @@
+export const textFields = [
+  ['team', 'Team name', 36],
+  ['custom', 'Custom text', 36],
+  ['name', 'Player name', 32],
+  ['number', 'Player number', 6],
+]
+
+export const cameraForPanel = {
+  front: 'Front', back: 'Back',
+  'left sleeve': 'Left', 'right sleeve': 'Right',
+  'bottom front': 'Front', 'bottom back': 'Back',
+}
+
+export function printablePanels(family, cut) {
+  const panels = ['front', 'back']
+  if (cut !== 'tank' && !['sleeveless', 'singlet', 'trousers', 'shorts', 'skirt'].includes(family)) {
+    panels.push('left sleeve', 'right sleeve')
+  }
+  if (['kit', 'cricket-kit', 'tracksuit'].includes(family)) {
+    panels.push('bottom front', 'bottom back')
+  }
+  return panels
+}
+
+export function textPlacement(config, key) {
+  return config.textPositions?.[key] ?? {
+    x: config.textX ?? .5,
+    y: Math.min(.9, (config.textY ?? .38) + ({ custom: .12, number: .23 }[key] ?? 0)),
+    side: ['name', 'number'].includes(key) ? 'back' : 'front',
+  }
+}
+
+export function textMetrics(context, config, key, placement, textureSize) {
+  const size = Math.round(({ number: 115, custom: 29 }[key] ?? 42) * config.textSize)
+  const font = `bold ${size}px ${config.font}`
+  context.font = font
+  const maxWidth = textureSize * Math.min(.7, Math.min(placement.x, 1 - placement.x) * 1.85)
+  const measurement = context.measureText(config[key])
+  return { font, maxWidth, width: Math.min(measurement.width, maxWidth), size }
+}

@@ -7,4 +7,4 @@ export const looks=[
  {id:'sprint',name:'Sprint',pattern:'Chevron',colors:['#7c2330','#d76250','#f3c67e'],ground:'#e9bac0'}
 ]
 export function lookSettings(look){const [primary,secondary,accent]=look.colors;return {primary,secondary,accent,collar:secondary,cuff:secondary,panel:secondary,sleeve:primary,frontInk:secondary,backInk:secondary,front:look.pattern,back:look.pattern,frontTile:'',backTile:'',gradientStrength:0}}
-export const lowerBody=f=>['trousers','shorts'].includes(f)
+export const lowerBody=f=>['trousers','shorts','skirt'].includes(f)

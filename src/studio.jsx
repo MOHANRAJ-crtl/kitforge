@@ -1,3 +1,4 @@
+import { cameraForPanel, printablePanels, textFields, textPlacement } from './garmentPlacement'
 import {Placement} from './placement'
 import {looks,lookSettings,lowerBody} from './looks'
 import { PatternPicker, Colours, Construction } from './visualTools'
@@ -256,6 +257,7 @@ export default function Studio({
   }))
   const [hover, setHover] = useState(null)
   const [tab, setTab] = useState('Designs')
+  const [activeText, setActiveText] = useState('name')
   const [title, setTitle] = useState(product.name)
   const [message, setMessage] = useState('')
   const [saved, setSaved] = useState([])
@@ -275,6 +277,37 @@ export default function Studio({
   const navigate = useNavigate()
   const d = data.present
   const set = (value) => dispatch({ type: 'set', value })
+  const panels = printablePanels(product.family, d.cut)
+  const textPoint = textPlacement(d, activeText)
+  const availableColours = fields
+    .filter(([key]) => key !== 'sleeve' || panels.includes('left sleeve'))
+    .filter(([key]) => key !== 'cuff' || lowerBody(product.family) || panels.includes('left sleeve'))
+    .map(([key, label]) => [
+      key,
+      lowerBody(product.family) && key === 'collar' ? 'Waistband'
+        : lowerBody(product.family) && key === 'cuff' ? 'Hem' : label,
+    ])
+  if (product.family === 'shorts') availableColours.push(['drawcord', 'Drawcord'])
+  function movePlacement(key, point, commit) {
+    const patch = !point ? null : typeof key === 'number'
+      ? { logos: d.logos.map((logo, i) => i === key ? { ...logo, ...point } : logo) }
+      : { textPositions: { ...d.textPositions, [key]: point } }
+    if (!commit) {
+      setHover(patch)
+      return
+    }
+    setHover(null)
+    if (patch) {
+      if (typeof key === 'string') setActiveText(key)
+      set(patch)
+    }
+  }
+
+  function adjustText(point) {
+    movePlacement(activeText, { ...textPoint, ...point }, true)
+    if (point.side) setView({ name: cameraForPanel[point.side] })
+  }
+
   const total = players.length
     ? players.reduce((sum, p) => sum + Number(p.quantity), 0)
     : Number(quantity)
@@ -478,6 +511,7 @@ export default function Studio({
           <ViewerBoundary>
             <GarmentViewport
               {...{ product, config: hover?{...d,...hover}:d, view, canvasRef: canvas }}
+              onPlacement={step ? undefined : movePlacement}
             />
           </ViewerBoundary>
           <button className="fullview" onClick={e=>{const el=e.currentTarget.parentElement;if(document.fullscreenElement)document.exitFullscreen();else el.requestFullscreen?.().catch(()=>setMessage('Fullscreen is unavailable.'))}}>Fullscreen</button>
@@ -492,7 +526,7 @@ export default function Studio({
               </button>
             ))}
           </div>
-          <p>Drag to rotate · Scroll or pinch to zoom</p>
+          <p>Drag artwork to move it · Drag elsewhere to rotate · Scroll or pinch to zoom</p>
         </div>
         <aside className="studio-panel">
           <h2>{step ? 'Sizes & quantities' : tab}</h2>
@@ -518,29 +552,21 @@ export default function Studio({
             <>
               {tab==='Designs'&&<div className="template-grid">{looks.map(l=><button key={l.id} aria-pressed={d.front===l.pattern&&d.primary===l.colors[0]} onClick={()=>set(lookSettings(l))}><img src={'/art/looks/'+product.family+'-'+l.id+'.webp'} alt=""/>{l.name}</button>)}</div>}
               {tab==='Gradient'&&<div className="stack"><label>End colour<input type="color" value={d.gradientColor||'#151b22'} onChange={e=>set({gradientColor:e.target.value})}/></label><Slider label="Gradient strength" value={d.gradientStrength||0} min="0" max="1" step=".01" onChange={gradientStrength=>set({gradientStrength})}/><label className="v2-check"><input type="checkbox" checked={!!d.gradientReverse} onChange={e=>set({gradientReverse:e.target.checked})}/> Reverse direction</label></div>}
-              {tab==='Colours'&&<Colours {...{d,set,product}} fields={fields.filter(([k])=>!((lowerBody(product.family)||d.cut==='tank'||['sleeveless','singlet'].includes(product.family))&&['sleeve','cuff'].includes(k))).map(([k,label])=>[k,lowerBody(product.family)&&k==='collar'?'Waistband':label])}/>}
+              {tab === 'Colours' && <Colours {...{ d, set, product }} fields={availableColours} />}
               {tab==='Patterns'&&<PatternPicker {...{d,set,setView,setHover,product}}/>}
               {tab==='Construction'&&<Construction {...{d,set,product}}/>}
               {tab === 'Text' && (
                 <div className="stack">
-                  {[
-                    ['team', 'Team name', 36],
-                    ['custom', 'Custom text', 36],
-                    ['name', 'Player name', 32],
-                    ['number', 'Player number', 6],
-                  ].map(([key, label, max]) => (
+                  {textFields.map(([key, label, max]) => (
                     <label key={key}>
                       {label}
                       <input
                         value={d[key]}
                         maxLength={max}
-                        onFocus={() =>
-                          setView({
-                            name: ['name', 'number'].includes(key)
-                              ? 'Back'
-                              : 'Front',
-                          })
-                        }
+                        onFocus={() => {
+                          setActiveText(key)
+                          setView({ name: cameraForPanel[textPlacement(d, key).side] })
+                        }}
                         onChange={(e) => set({ [key]: e.target.value })}
                       />
                     </label>
@@ -562,22 +588,24 @@ export default function Studio({
                     step=".02"
                     onChange={(textSize) => set({ textSize })}
                   />
-                  <Slider
-                    label="Horizontal position"
-                    value={d.textX ?? 0.5}
-                    min=".15"
-                    max=".85"
-                    step=".01"
-                    onChange={(textX) => set({ textX })}
-                  />
-                  <Slider
-                    label="Vertical position"
-                    value={d.textY}
-                    min=".2"
-                    max=".75"
-                    step=".01"
-                    onChange={(textY) => set({ textY })}
-                  />
+                  <label>
+                    Position for
+                    <select value={activeText} onChange={(event) => {
+                      const key = event.target.value
+                      setActiveText(key)
+                      setView({ name: cameraForPanel[textPlacement(d, key).side] })
+                    }}>
+                      {textFields.map(([key, label]) => <option key={key} value={key}>{label}</option>)}
+                    </select>
+                  </label>
+                  <label>
+                    Print panel
+                    <select value={textPoint.side} onChange={event => adjustText({ side: event.target.value })}>
+                      {panels.map(side => <option key={side}>{side}</option>)}
+                    </select>
+                  </label>
+                  <Slider label="Horizontal position" value={textPoint.x} min=".08" max=".92" step=".01" onChange={x => adjustText({ x })} />
+                  <Slider label="Vertical position" value={textPoint.y} min=".10" max=".90" step=".01" onChange={y => adjustText({ y })} />
                 </div>
               )}
               {tab === 'Logos' && (
@@ -613,8 +641,8 @@ export default function Studio({
                         />
                         <Placement {...{logo,product}} preview={point=>setHover(point?{logos:d.logos.map((l,j)=>j===i?{...l,...point}:l)}:null)} commit={point=>set({logos:d.logos.map((l,j)=>j===i?{...l,...point}:l)})}/>
                         <div className="v2-grid">{[
-                          ...(lowerBody(product.family)?[['Left thigh','front',.25,.30],['Right thigh','front',.75,.30],['Back pocket','back',.28,.23]]:[['Left chest','front',.68,.3],['Right chest','front',.32,.3],['Centre chest','front',.5,.38],['Upper back','back',.5,.25],['Lower back','back',.5,.73]]),
-                          ...(!['shorts','trousers','sleeveless'].includes(product.family)&&d.cut!=='tank'?[['Left sleeve','left sleeve',.5,.5],['Right sleeve','right sleeve',.5,.5]]:[])
+                          ...(product.family === 'skirt' ? [['Left front','front',.3,.42],['Right front','front',.7,.42],['Back','back',.5,.42]] : lowerBody(product.family)?[['Left thigh','front',.25,.30],['Right thigh','front',.75,.30],['Back pocket','back',.28,.23]]:[['Left chest','front',.68,.3],['Right chest','front',.32,.3],['Centre chest','front',.5,.38],['Upper back','back',.5,.25],['Lower back','back',.5,.73]]),
+                          ...(panels.includes('left sleeve')?[['Left sleeve','left sleeve',.5,.5],['Right sleeve','right sleeve',.5,.5]]:[])
                         ].map(([name,side,x,y])=><button key={name} onClick={()=>{set({logos:d.logos.map((l,j)=>j===i?{...l,side,x,y}:l)});setView({name:{front:'Front',back:'Back','left sleeve':'Left','right sleeve':'Right'}[side]})}}><svg viewBox="0 0 84 45" aria-hidden="true"><path fill="#78857b" d="M25 3L6 12 2 23 15 29 24 21 22 42H62L60 21 69 29 82 23 78 12 59 3Q42 13 25 3Z"/><circle cx={side.includes('sleeve')?(side==='left sleeve'?13:72):22+x*40} cy={7+y*34} r="4" fill="#c6ff00"/></svg>{name}</button>)}</div>
                         <label>
                           Placement
@@ -624,26 +652,11 @@ export default function Studio({
                               const value = e.target.value
                               update('side', value)
                               setView({
-                                name: {
-                                  front: 'Front',
-                                  back: 'Back',
-                                  'left sleeve': 'Left',
-                                  'right sleeve': 'Right',
-                                }[value],
+                                name: cameraForPanel[value],
                               })
                             }}
                           >
-                            {[
-                              'front',
-                              'back',
-                              ...(![
-                                'sleeveless',
-                                'shorts',
-                                'trousers',
-                              ].includes(product.family)
-                                ? ['left sleeve', 'right sleeve']
-                                : []),
-                            ].map((side) => (
+                            {panels.map((side) => (
                               <option key={side}>{side}</option>
                             ))}
                           </select>

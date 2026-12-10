@@ -241,12 +241,15 @@ def public_catalogue():
     }
 
 
+PrintPanel = Literal["front", "back", "left sleeve", "right sleeve", "bottom front", "bottom back"]
+
+
 class Logo(BaseModel):
     src: str = Field(
         max_length=710000,
         pattern=r"^data:image/(png|jpeg|webp);base64,[a-zA-Z0-9+/=]+$",
     )
-    side: Literal["front", "back", "left sleeve", "right sleeve"]
+    side: PrintPanel
     x: float = Field(ge=0, le=1)
     y: float = Field(ge=0, le=1)
     size: float = Field(gt=0, le=0.8)
@@ -276,14 +279,23 @@ def validate_art(value):
     return value
 
 
+class TextPosition(BaseModel):
+    x: float = Field(ge=.08, le=.92)
+    y: float = Field(ge=.10, le=.90)
+    side: PrintPanel
+
+
 class DesignConfig(BaseModel):
+    textPositions: dict[Literal["team", "custom", "name", "number"], TextPosition] = Field(default_factory=dict)
+
     gradientStrength: float = Field(default=0,ge=0,le=1)
     gradientReverse: bool = False
     gradientColor: str = Field(default="#151b22",pattern=r"^#[a-fA-F0-9]{6}$")
-    family: Literal["jersey","polo","sleeveless","long","shorts","trousers","hoodie","kit","cricket-kit","tracksuit","football","vneck","cycling","singlet"] | None = None
+    family: Literal["jersey","polo","sleeveless","long","shorts","skirt","trousers","hoodie","kit","cricket-kit","tracksuit","football","vneck","cycling","singlet"] | None = None
     neck: Literal["crew","v","polo","mandarin"] | None = None
     cut: Literal["short","long","tank"] | None = None
     cuff: str | None = Field(default=None,pattern=r"^#[a-fA-F0-9]{6}$")
+    drawcord: str | None = Field(default=None,pattern=r"^#[a-fA-F0-9]{6}$")
     frontInk: str | None = Field(default=None,pattern=r"^#[a-fA-F0-9]{6}$")
     backInk: str | None = Field(default=None,pattern=r"^#[a-fA-F0-9]{6}$")
     primary: str = Field(pattern=r"^#[\da-fA-F]{6}$")
@@ -614,7 +626,7 @@ def admin_get(authorization: str | None = Header(default=None)):
 
 
 class ProductUpdate(BaseModel):
-    family: Literal["jersey","polo","sleeveless","long","shorts","hoodie","kit","cricket-kit","tracksuit","football","vneck","cycling","singlet"] | None = None
+    family: Literal["jersey","polo","sleeveless","long","shorts","skirt","hoodie","kit","cricket-kit","tracksuit","football","vneck","cycling","singlet"] | None = None
     palette: Literal["charcoal","blue","red","purple"] | None = None
     price: int = Field(ge=1, le=1000000)
     available: bool

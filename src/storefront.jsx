@@ -598,7 +598,7 @@ export function Product({ p, products, wishlist, toggle, add }) {
               <summary>Size guide</summary>
               <p>
                 Demo{' '}
-                {['shorts', 'trousers'].includes(p.family) ? 'waist' : 'chest'}{' '}
+                {['shorts', 'trousers', 'skirt'].includes(p.family) ? 'waist' : 'chest'}{' '}
                 measurements in centimetres.
               </p>
               <div className="size-guide">
@@ -618,7 +618,7 @@ export function Product({ p, products, wishlist, toggle, add }) {
                   <span key={s}>
                     {s}
                     <strong>
-                      {n - (['shorts', 'trousers'].includes(p.family) ? 16 : 0)}
+                      {n - (['shorts', 'trousers', 'skirt'].includes(p.family) ? 16 : 0)}
                     </strong>
                   </span>
                 ))}

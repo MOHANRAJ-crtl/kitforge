@@ -42,7 +42,7 @@ FAMILIES = {
         "Court shorts",
         "Sleeveless jersey",
     ),
-    "Tennis": ("Polo jersey", "Court shorts", "Sleeveless jersey", "Warm-up top"),
+    "Tennis": ("Polo jersey", "Court shorts", "Sleeveless jersey", "Warm-up top", "Court skirt"),
     "Field Hockey": (
         "V-neck jersey",
         "Match shorts",
@@ -161,7 +161,9 @@ def catalogue():
                         )
                     )
                 )
-                if t == "v-neck jersey":
+                if t == "court skirt":
+                    family = "skirt"
+                elif t == "v-neck jersey":
                     family = "football" if name=="Football" else "vneck"
                 elif t == "running singlet":
                     family = "singlet"
@@ -172,7 +174,7 @@ def catalogue():
                         id=f"{key}-{i+1}",
                         sport=key,
                         sportName=name,
-                        name=f"{['Velocity','Circuit','Apex','Striker'][i]} {kind}",
+                        name=f"{['Velocity','Circuit','Apex','Striker','Motion'][i]} {kind}",
                         kind=kind,
                         family=family,
                         price=699

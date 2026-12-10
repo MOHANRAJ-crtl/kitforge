@@ -1,3 +1,4 @@
+import { textFields, textMetrics, textPlacement } from './garmentPlacement'
 import {lowerBody} from './looks'
 import { Suspense, useEffect, useMemo, useRef, useState } from 'react'
 import { Canvas, useFrame, useThree } from '@react-three/fiber'
@@ -26,13 +27,14 @@ export function initialDesign(product) {
     primary,
     secondary,
     accent,
+    ...(product.family === 'shorts' ? { drawcord: accent } : {}),
     collar: secondary,
     cuff: secondary,
     frontInk: secondary, backInk: secondary,
     sleeve: primary,
     panel: secondary,
     ink: '#ffffff',
-    front: lowerBody(product.family)?'Side panels':'Performance panels',
+    front: product.family === 'skirt' ? 'Diagonal stripes' : lowerBody(product.family) ? 'Side panels' : 'Performance panels',
     back: lowerBody(product.family)?'Side panels':'Minimal',
     name: '',
     number: '',
@@ -161,7 +163,9 @@ export function drawPattern(ctx, pattern, d) {
 function paint(canvas, side, config, images) {
   const ctx = canvas.getContext('2d')
   ctx.fillStyle =
-    side === 'collar'
+    side === 'drawcord' ? (config.drawcord || config.accent)
+      : side === 'hem' ? (config.sleeveStyle === 'Contrast cuff' ? config.accent : (config.cuff || config.secondary))
+      : side === 'collar'
       ? config.collarStyle === 'Minimal'
         ? config.primary
         : config.collarStyle === 'Contrast'
@@ -177,7 +181,8 @@ function paint(canvas, side, config, images) {
   ctx.fillRect(0, 0, N, N)
   const panel = side.replace(/^bottom /, '')
   if (panel === 'collar' && side !== panel) {
-    ctx.fillStyle = config.collar
+    const trim = config.collarStyle === 'Minimal' ? config.primary : config.collarStyle === 'Contrast' ? config.accent : config.collar
+    ctx.fillStyle = trim
     ctx.fillRect(0, 0, N, N)
   }
   if (['front', 'back'].includes(panel)) drawPattern(ctx, config[panel], {...config,secondary:config[panel+"Ink"]||config.secondary})
@@ -197,12 +202,6 @@ function paint(canvas, side, config, images) {
   }
   ctx.textAlign = 'center'  
   ctx.fillStyle = config.ink
-  const drawText = (value, y, size) => {
-    ctx.font = `bold ${Math.round(size * config.textSize)}px ${config.font}`
-    const x = config.textX ?? 0.5
-    const width = Math.min(0.7, Math.min(x, 1 - x) * 1.85)
-    if (value) ctx.fillText(value, N * x, N * y, N * width)
-  }
   if (side === 'front') {
     ctx.save()
     ctx.translate(lowerBody(config.family)?95:115, lowerBody(config.family)?135:104)
@@ -214,12 +213,14 @@ function paint(canvas, side, config, images) {
       ),
     )
     ctx.restore()
-    drawText(config.team, config.textY, 42)
-    drawText(config.custom, Math.min(0.9, config.textY + 0.12), 29)
   }
-  if (side === 'back') {
-    drawText(config.name, config.textY, 42)
-    drawText(config.number, Math.min(0.9, config.textY + 0.23), 115)
+  for (const [key] of textFields) {
+    if (!config[key]) continue
+    const placement = textPlacement(config, key)
+    if (placement.side !== side) continue
+    const { font, maxWidth } = textMetrics(ctx, config, key, placement, N)
+    ctx.font = font
+    ctx.fillText(config[key], N * placement.x, N * placement.y, maxWidth)
   }
   config.logos.forEach((logo, i) => {
     const img = images[i]
@@ -233,7 +234,10 @@ function paint(canvas, side, config, images) {
     ctx.restore()
   })
 }
-function Garment({ family, config }) {
+const panelName = mesh => mesh.name.replaceAll('_', ' ').replace(/_?\d+$/, '').trim()
+const clamp = (value, min, max) => Math.min(max, Math.max(min, value))
+
+function Garment({ family, config, onPlacement }) {
   const customizable=['polo','jersey','long','sleeveless'].includes(family)
   const cut=config.cut || (family==='long'?'long':family==='sleeveless'?'tank':'short')
   const neck=config.neck || (family==='polo'?'polo':'crew')
@@ -266,10 +270,7 @@ function Garment({ family, config }) {
     const materials = {}
     obj.traverse((mesh) => {
       if (!mesh.isMesh) return
-      const side = mesh.name
-        .replaceAll('_', ' ')
-        .replace(/_?\d+$/, '')
-        .trim()
+      const side = panelName(mesh)
       if (!materials[side]) {
         const canvas = document.createElement('canvas')
         canvas.width = canvas.height = N
@@ -288,7 +289,89 @@ function Garment({ family, config }) {
     })
     return { obj, materials }
   }, [scene])
-  const invalidate = useThree((state) => state.invalidate)
+  const { invalidate, controls, gl, raycaster } = useThree()
+  const drag = useRef(null)
+
+  function hit(side, uv) {
+    if (!uv) return null
+    for (let index = config.logos.length - 1; index >= 0; index--) {
+      const logo = config.logos[index]
+      const image = images[index]
+      if (logo.side !== side || !image) continue
+      const dx = uv.x - logo.x
+      const dy = uv.y - logo.y
+      const angle = logo.rotation * Math.PI / 180
+      const horizontal = dx * Math.cos(angle) + dy * Math.sin(angle)
+      const vertical = -dx * Math.sin(angle) + dy * Math.cos(angle)
+      if (Math.abs(horizontal) <= logo.size / 2 && Math.abs(vertical) <= logo.size * image.height / image.width / 2) {
+        return { key: index, x: logo.x, y: logo.y }
+      }
+    }
+    const ctx = model.materials[side]?.map.image.getContext('2d')
+    if (!ctx) return null
+    for (const [key] of [...textFields].reverse()) {
+      const { x, y, side: textSide } = textPlacement(config, key)
+      if (!config[key] || textSide !== side) continue
+      const { width, size } = textMetrics(ctx, config, key, { x, y }, N)
+      if (Math.abs(uv.x - x) <= width / N / 2 + .02 && uv.y >= y - size / N && uv.y <= y + .025) {
+        return { key, x, y }
+      }
+    }
+    return null
+  }
+
+  function startDrag(event) {
+    if (event.button !== 0 || drag.current) return
+    event.stopPropagation()
+    const side = panelName(event.object)
+    const target = hit(side, event.uv)
+    if (!target) return
+    event.target.setPointerCapture(event.pointerId)
+    if (controls) controls.enabled = false
+    gl.domElement.style.cursor = 'grabbing'
+    drag.current = {
+      ...target, side, pointer: event.pointerId,
+      offsetX: target.x - event.uv.x, offsetY: target.y - event.uv.y,
+    }
+  }
+
+  function moveDrag(event) {
+    const active = drag.current
+    if (!active) {
+      event.stopPropagation()
+      gl.domElement.style.cursor = hit(panelName(event.object), event.uv) ? 'grab' : ''
+      return
+    }
+    if (active.pointer !== event.pointerId) return
+    event.stopPropagation()
+    const intersection = raycaster.intersectObject(model.obj, true)[0]
+    if (!intersection?.uv || panelName(intersection.object) !== active.side) return
+    const point = {
+      x: clamp(intersection.uv.x + active.offsetX, .08, .92),
+      y: clamp(intersection.uv.y + active.offsetY, .10, .90),
+      side: active.side,
+    }
+    const previous = active.point || active
+    if (point.x === previous.x && point.y === previous.y) return
+    active.point = point
+    onPlacement(active.key, point, false)
+  }
+
+  function finishDrag(event, cancelled = false) {
+    const active = drag.current
+    if (!active || active.pointer !== event.pointerId) return
+    event.stopPropagation()
+    drag.current = null
+    if (controls) controls.enabled = true
+    gl.domElement.style.cursor = ''
+    if (event.target.hasPointerCapture(event.pointerId)) event.target.releasePointerCapture(event.pointerId)
+    onPlacement(active.key, cancelled ? null : active.point, true)
+  }
+
+  useEffect(() => () => {
+    if (drag.current && controls) controls.enabled = true
+    gl.domElement.style.cursor = ''
+  }, [controls, gl])
   useEffect(() => {
     Object.entries(model.materials).forEach(([side, mat]) => {
       paint(mat.map.image, side, config, images)
@@ -304,7 +387,12 @@ function Garment({ family, config }) {
       }),
     [model],
   )
-  return <primitive object={model.obj} dispose={null} />
+  const events = onPlacement ? {
+    onPointerDown: startDrag, onPointerMove: moveDrag, onPointerUp: finishDrag,
+    onPointerCancel: event => finishDrag(event, true),
+    onPointerOut: () => { if (!drag.current) gl.domElement.style.cursor = '' },
+  } : {}
+  return <primitive object={model.obj} dispose={null} {...events} />
 }
 const views = {
   Front: [0, 0.12, 3.65],
@@ -340,7 +428,7 @@ function Camera({ view, interactive }) {
     camera.lookAt(0,0,0)
     if(t<1)invalidate();else motion.current=null
   })
-  return interactive && <OrbitControls onStart={()=>{motion.current=null}} enablePan={false} minDistance={1.7} maxDistance={7}/>
+  return interactive && <OrbitControls makeDefault onStart={()=>{motion.current=null}} enablePan={false} minDistance={1.7} maxDistance={7}/>
 }
 export function GarmentViewport({
   product,
@@ -348,6 +436,7 @@ export function GarmentViewport({
   view,
   interactive = true,
   canvasRef,
+  onPlacement,
 }) {
   return (
     <Canvas
@@ -366,7 +455,7 @@ export function GarmentViewport({
       <directionalLight intensity={2.6} position={[-3, 5, 4]} />
       <directionalLight intensity={2.2} position={[3, 3, -3]} />
       <Suspense fallback={null}>
-        <Garment family={config.family||product.family} config={config} />
+        <Garment family={config.family||product.family} config={config} onPlacement={interactive ? onPlacement : undefined} />
       </Suspense>
       <Camera view={view} interactive={interactive} />
     </Canvas>
