@@ -225,7 +225,7 @@ def products(include_hidden=False):
     rows = []
     for product in PRODUCTS:
         override = changes.get(product["id"], {})
-        if override.get("family") in {"kit", "cricket-kit", "tracksuit"}:
+        if override.get("family") == "trousers":
             override = {k: v for k, v in override.items() if k != "family"}
         rows.append({**product, **override})
     return rows if include_hidden else [p for p in rows if p["available"]]
@@ -325,8 +325,7 @@ class Design(BaseModel):
 @app.get("/api/designs")
 def get_designs(authorization: str | None = Header(default=None)):
     email = require(authorization)["email"]
-    valid_products = {product["id"] for product in PRODUCTS}
-    return [x for x in records("designs") if x["owner"] == email and x["product"] in valid_products]
+    return [x for x in records("designs") if x["owner"] == email and x["product"] != "cricket-3"]
 
 
 @app.post("/api/designs", status_code=201)
@@ -615,7 +614,7 @@ def admin_get(authorization: str | None = Header(default=None)):
 
 
 class ProductUpdate(BaseModel):
-    family: Literal["jersey","polo","sleeveless","long","shorts","trousers","hoodie","football","vneck","cycling","singlet"] | None = None
+    family: Literal["jersey","polo","sleeveless","long","shorts","hoodie","kit","cricket-kit","tracksuit","football","vneck","cycling","singlet"] | None = None
     palette: Literal["charcoal","blue","red","purple"] | None = None
     price: int = Field(ge=1, le=1000000)
     available: bool

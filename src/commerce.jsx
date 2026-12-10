@@ -842,7 +842,7 @@ export function Admin({ session, refresh }) {
                       defaultValue={p.price}
                     />
                   </label>
-                  <label>Garment model<select name="family" defaultValue={p.family}>{['jersey','polo','sleeveless','long','shorts','trousers','hoodie','football','vneck','cycling','singlet'].map(x=><option key={x}>{x}</option>)}</select></label>
+                  <label>Garment model<select name="family" defaultValue={p.family}>{['jersey','polo','sleeveless','long','shorts','hoodie','kit','cricket-kit','tracksuit','football','vneck','cycling','singlet'].map(x=><option key={x}>{x}</option>)}</select></label>
                   <label>Product palette<select name="palette" defaultValue={{'#171b19':'charcoal','#163e7e':'blue','#a72835':'red','#663ca4':'purple'}[p.colors[0]]}>{['charcoal','blue','red','purple'].map(x=><option key={x}>{x}</option>)}</select></label>
                   <label className="checkbox">
                     <input

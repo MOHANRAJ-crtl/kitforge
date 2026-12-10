@@ -313,7 +313,7 @@ const views = {
   Right: [3.65, 0.12, 0],
   Reset: [0.35, 0.38, 3.65],
 }
-function Camera({ view, interactive, framing }) {
+function Camera({ view, interactive }) {
   const { camera, invalidate } = useThree()
   const motion = useRef(null)
   useEffect(() => {
@@ -323,7 +323,6 @@ function Camera({ view, interactive, framing }) {
       return
     }
     const dest = Number.isFinite(view.angle)?new Vector3(Math.sin(view.angle)*3.65,.12,Math.cos(view.angle)*3.65):new Vector3(...(views[view.name] || views.Reset))
-    dest.multiplyScalar(framing)
     if(!interactive || window.matchMedia('(prefers-reduced-motion: reduce)').matches){
       camera.position.copy(dest);camera.lookAt(0,0,0);invalidate();return
     }
@@ -332,7 +331,7 @@ function Camera({ view, interactive, framing }) {
     const arc=Math.atan2(Math.sin(to.theta-from.theta),Math.cos(to.theta-from.theta))
     motion.current={from,to,arc,start:performance.now()}
     invalidate()
-  }, [view,camera,invalidate,interactive,framing])
+  }, [view,camera,invalidate,interactive])
   useFrame(()=>{
     const move=motion.current
     if(!move)return
@@ -369,7 +368,7 @@ export function GarmentViewport({
       <Suspense fallback={null}>
         <Garment family={config.family||product.family} config={config} />
       </Suspense>
-      <Camera view={view} interactive={interactive} framing={interactive && product.family === 'trousers' ? 1.16 : 1} />
+      <Camera view={view} interactive={interactive} />
     </Canvas>
   )
 }

@@ -1,11 +1,11 @@
-import { CampaignHero, KitLookPreview, SportPhotoGrid, TeamOrderPanel, TrainingFilm } from './homeCampaign'
 import {Inspiration,campaigns} from './editorial'
-import { useState } from 'react'
+import { useState, useEffect } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import {
   ArrowRight,
   ArrowUpRight,
   Box,
+  Check,
   ChevronRight,
   CircleHelp,
   Heart,
@@ -26,6 +26,16 @@ const benefits = [
   [ShieldCheck, 'Performance Fabrics', 'Designed for your game'],
   [UsersRound, 'Team & Bulk Orders', 'Outfit your entire team'],
   [Palette, 'Full Customization', 'Make every detail yours'],
+]
+const order = [
+  'cricket',
+  'football',
+  'kabaddi',
+  'basketball',
+  'volleyball',
+  'badminton',
+  'tennis',
+  'field-hockey',
 ]
 const steps = [
   [Search, 'Choose your sport'],
@@ -64,18 +74,69 @@ const faq = [
     'Open Saved in the studio for the original product. Designs saved when signed in can be loaded from another device.',
   ],
 ]
+const campaignFrames = ['cricket', 'football', 'basketball', 'badminton']
+function Campaign() {
+  const reduced = useReducedMotion()
+  const [active, setActive] = useState(0)
+  const [playing, setPlaying] = useState(true)
+  useEffect(() => {
+    if (!playing || reduced) return
+    const timer = setInterval(() => setActive(i => (i + 1) % campaignFrames.length), 4500)
+    return () => clearInterval(timer)
+  }, [playing, reduced])
+  return <section className="motion-campaign" aria-label="KITFORGE sports campaign">
+    {campaignFrames.map((sport, i) => <img key={sport} src={`/art/${sport}.webp`} alt="" className={active === i ? 'campaign-frame active' : 'campaign-frame'} loading="lazy" />)}
+    <div className="campaign-copy"><p className="eyebrow">Made for the game</p><h2>Different sports.<br/>One team spirit.</h2><Link className="button lime" to="/sports">Explore all sports <ArrowRight size={18}/></Link></div>
+    <div className="campaign-controls">{campaignFrames.map((sport,i) => <button key={sport} aria-label={`Show ${sport}`} aria-pressed={active===i} onClick={()=>setActive(i)} className={active===i?'active':''}/>)}<button className="campaign-pause" onClick={()=>setPlaying(v=>!v)}>{playing?'Pause':'Play'}</button></div>
+  </section>
+}
 function Reveal({children, delay=0}) {
   const reduced = useReducedMotion()
   return <motion.div className="motion-reveal" initial={reduced?false:{opacity:0,y:24}} whileInView={{opacity:1,y:0}} viewport={{once:true,amount:0.12}} transition={{duration:0.55,delay:reduced?0:delay}}>{children}</motion.div>
 }
 export function Home({ sports, products, ...card }) {
   const reduced = useReducedMotion()
+  const collection = order
+    .map((id) => sports.find((s) => s.id === id))
+    .filter(Boolean)
   const trending = ['cricket-1', 'football-2', 'basketball-1', 'badminton-1']
     .map((id) => products.find((p) => p.id === id))
     .filter(Boolean)
   return (
     <main className="motion-home">
-      <CampaignHero />
+      <section className="hero">
+        <div className="hero-beam" />
+        <motion.div
+          className="hero-copy"
+          initial={reduced ? false : { opacity: 0, y: 28 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ duration: 0.8 }}
+        >
+          <p className="eyebrow">
+            <span className="lime-dot" /> Custom performance sportswear
+          </p>
+          <h1>
+            Made for your team.
+            <br />
+            <em>Built for the game.</em>
+          </h1>
+          <p className="hero-description">
+            Your team deserves its own identity. Create custom jerseys and
+            teamwear, designed by you and built for the game.
+          </p>
+          <div className="actions">
+            <Link className="button lime" to="/studio">
+              Design Your Kit <ArrowUpRight size={19} />
+            </Link>
+            <Link className="button outline" to="/shop">
+              Explore Teamwear <ArrowRight size={19} />
+            </Link>
+          </div>
+          <p className="hero-tagline">
+            Your team. Your colours. Your identity.
+          </p>
+        </motion.div>
+      </section>
       <section className="benefits" aria-label="Teamwear benefits">
         {benefits.map(([Icon, title, description]) => (
           <div key={title}>
@@ -87,8 +148,22 @@ export function Home({ sports, products, ...card }) {
           </div>
         ))}
       </section>
-      <KitLookPreview product={products.find(p => p.id === 'football-2')} />
-      <SportPhotoGrid sports={sports} />
+      <Inspiration product={products.find(x=>x.id==="football-2")}/>
+      <section className="section sports-section">
+        <p className="eyebrow">Built for every game</p>
+        <h2>Find your sport.</h2>
+        <p className="section-intro">Your sport. Your team. Your identity.</p>
+        <div className="sport-grid">
+          {collection.map((s) => (
+            <Reveal key={s.id} delay={(collection.indexOf(s)%4)*0.07}><SportCard sport={s} /></Reveal>
+          ))}
+        </div>
+        <div className="section-action">
+          <Link className="button outline" to="/sports">
+            View All Sports <ArrowRight size={18} />
+          </Link>
+        </div>
+      </section>
       <section className="section white">
         <h2>Trending jersey designs.</h2>
         <p className="section-intro">Choose a design. Make it yours.</p>
@@ -98,6 +173,7 @@ export function Home({ sports, products, ...card }) {
           ))}
         </div>
       </section>
+      <Campaign />
       <section className="section">
         <h2>How customization works.</h2>
         <div className="step-grid">
@@ -119,8 +195,32 @@ export function Home({ sports, products, ...card }) {
         </div>
         <video controls playsInline loop preload="none" poster="/art/looks/polo-atlas.webp" aria-label="Atlas polo turntable"><source src="/media/atlas-turntable.mp4" type="video/mp4"/></video>
       </section>
-      <TrainingFilm />
-      <TeamOrderPanel />
+      <section className="section split white">
+        <div>
+          <h2>Team and bulk orders.</h2>
+          <p className="section-intro">
+            Kits for schools, academies, clubs, companies and tournament teams.
+          </p>
+          <Link className="button lime" to="/bulk">
+            Request a Quote <ArrowRight size={18} />
+          </Link>
+        </div>
+        <div>
+          <h2>Why KITFORGE?</h2>
+          <ul className="tick-list">
+            {[
+              'Customize colours, patterns and logos in 3D',
+              'Choose from 48 sports and activity categories',
+              'Order with individual player sizes and details',
+            ].map((x) => (
+              <li key={x}>
+                <Check size={18} />
+                {x}
+              </li>
+            ))}
+          </ul>
+        </div>
+      </section>
       <section className="section faq">
         <div>
           <CircleHelp />
