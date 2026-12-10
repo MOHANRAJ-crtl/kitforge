@@ -1,3 +1,4 @@
+import BrandHero from './BrandHero'
 import {Inspiration,campaigns} from './editorial'
 import { useState, useEffect } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
@@ -104,39 +105,7 @@ export function Home({ sports, products, ...card }) {
     .filter(Boolean)
   return (
     <main className="motion-home">
-      <section className="hero">
-        <div className="hero-beam" />
-        <motion.div
-          className="hero-copy"
-          initial={reduced ? false : { opacity: 0, y: 28 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ duration: 0.8 }}
-        >
-          <p className="eyebrow">
-            <span className="lime-dot" /> Custom performance sportswear
-          </p>
-          <h1>
-            Made for your team.
-            <br />
-            <em>Built for the game.</em>
-          </h1>
-          <p className="hero-description">
-            Your team deserves its own identity. Create custom jerseys and
-            teamwear, designed by you and built for the game.
-          </p>
-          <div className="actions">
-            <Link className="button lime" to="/studio">
-              Design Your Kit <ArrowUpRight size={19} />
-            </Link>
-            <Link className="button outline" to="/shop">
-              Explore Teamwear <ArrowRight size={19} />
-            </Link>
-          </div>
-          <p className="hero-tagline">
-            Your team. Your colours. Your identity.
-          </p>
-        </motion.div>
-      </section>
+      <BrandHero />
       <section className="benefits" aria-label="Teamwear benefits">
         {benefits.map(([Icon, title, description]) => (
           <div key={title}>
