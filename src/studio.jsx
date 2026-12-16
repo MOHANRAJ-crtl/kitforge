@@ -1,7 +1,7 @@
 import { cameraForPanel, printablePanels, textFields, textPlacement } from './garmentPlacement'
 import {Placement} from './placement'
 import {looks,lookSettings,lowerBody} from './looks'
-import { PatternPicker, Colours, Construction } from './visualTools'
+import { PanelEditor, Colours, Construction } from './visualTools'
 import { Component, useEffect, useReducer, useRef, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import {
@@ -551,9 +551,8 @@ export default function Studio({
           ) : (
             <>
               {tab==='Designs'&&<div className="template-grid">{looks.map(l=><button key={l.id} aria-pressed={d.front===l.pattern&&d.primary===l.colors[0]} onClick={()=>set(lookSettings(l))}><img src={'/art/looks/'+product.family+'-'+l.id+'.webp'} alt=""/>{l.name}</button>)}</div>}
-              {tab==='Gradient'&&<div className="stack"><label>End colour<input type="color" value={d.gradientColor||'#151b22'} onChange={e=>set({gradientColor:e.target.value})}/></label><Slider label="Gradient strength" value={d.gradientStrength||0} min="0" max="1" step=".01" onChange={gradientStrength=>set({gradientStrength})}/><label className="v2-check"><input type="checkbox" checked={!!d.gradientReverse} onChange={e=>set({gradientReverse:e.target.checked})}/> Reverse direction</label></div>}
-              {tab === 'Colours' && <Colours {...{ d, set, product }} fields={availableColours} />}
-              {tab==='Patterns'&&<PatternPicker {...{d,set,setView,setHover,product}}/>}
+              {['Patterns','Colours','Gradient'].includes(tab) && <PanelEditor {...{d,set,setView,product,panels}} mode={tab}/>}
+              {tab==='Colours' && <details><summary>Global colours</summary><Colours {...{d,set,product}} fields={availableColours}/></details>}
               {tab==='Construction'&&<Construction {...{d,set,product}}/>}
               {tab === 'Text' && (
                 <div className="stack">
@@ -696,6 +695,28 @@ export default function Studio({
                   >
                     Duplicate current design
                   </button>
+                  <button className="button outline" onClick={()=>{
+                    const file=new File([JSON.stringify({title,product:product.id,config:d})], 'kitforge-design.json', {type:'application/json'})
+                    if(navigator.canShare?.({files:[file]})){
+                      navigator.share({files:[file]}).catch(error=>{if(error.name!=='AbortError')setMessage(error.message)})
+                      return
+                    }
+                    const url=URL.createObjectURL(file)
+                    Object.assign(document.createElement('a'),{href:url,download:file.name}).click()
+                    setTimeout(()=>URL.revokeObjectURL(url),1000)
+                  }}>Share design file</button>
+                  <label>Open design file<input type="file" accept=".json,application/json" onChange={async e=>{
+                    const file=e.target.files?.[0]
+                    e.target.value=''
+                    if(!file)return
+                    try{
+                      if(file.size>4000000)throw Error('Design file is too large.')
+                      const design=JSON.parse(await file.text())
+                      if(design.product!==product.id || !design.config || !Array.isArray(design.config.logos))throw Error('Open this file in its original product.')
+                      set(restoreConfiguration(design.config,product))
+                      if(typeof design.title==='string')setTitle(design.title.slice(0,80))
+                    }catch(error){setMessage(error.message)}
+                  }}/></label>
                   {saved
                     .filter((x) => x.product === product.id)
                     .map((x) => (

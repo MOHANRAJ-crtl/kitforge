@@ -107,15 +107,15 @@ export function Home({ sports, products, ...card }) {
     <main className="motion-home">
       <BrandHero />
       <section className="benefits" aria-label="Teamwear benefits">
-        {benefits.map(([Icon, title, description]) => (
-          <div key={title}>
+        <div className="benefit-track">{[...benefits, ...benefits].map(([Icon, title, description], index) => (
+          <div key={index} aria-hidden={index >= benefits.length || undefined}>
             <Icon size={29} strokeWidth={1.8} />
             <span>
               <strong>{title}</strong>
               <small>{description}</small>
             </span>
           </div>
-        ))}
+        ))}</div>
       </section>
       <Inspiration product={products.find(x=>x.id==="football-2")}/>
       <section className="section sports-section">
@@ -162,7 +162,7 @@ export function Home({ sports, products, ...card }) {
             Launch 3D Designer <ArrowUpRight size={18} />
           </Link>
         </div>
-        <video controls playsInline loop preload="none" poster="/art/looks/polo-atlas.webp" aria-label="Atlas polo turntable"><source src="/media/atlas-turntable.mp4" type="video/mp4"/></video>
+        <video controls={!!reduced} autoPlay={!reduced} muted playsInline loop preload="metadata" poster="/art/looks/polo-atlas.webp" aria-label="Atlas polo turntable"><source src="/media/atlas-turntable.mp4" type="video/mp4"/></video>
       </section>
       <section className="section split white">
         <div>

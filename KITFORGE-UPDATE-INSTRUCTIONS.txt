@@ -1,0 +1,6 @@
+1. Extract this ZIP to a temporary folder.
+2. At the extracted ZIP root, copy src, backend, public, tools and HERO-MEDIA.md into your existing KITFORGE project root, beside package.json. Merge folders and replace matching files when prompted. Use Copy and Paste to merge, keeping any files unique to your project.
+3. In VS Code, open the existing project and run npm run build. Review the changes with git status.
+4. Commit and push the copied changes to the branch connected to Render. Wait for its deploy to go Live, or select Manual Deploy > Deploy latest commit if auto-deploy is disabled.
+
+This update is based on the KitForge V3 project. It contains no environment files, database, deployment configuration, dependencies or build output. Keep the existing Render settings and data store.

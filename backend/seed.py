@@ -169,6 +169,8 @@ def catalogue():
                     family = "singlet"
                 elif t == "cycling jersey":
                     family = "cycling"
+                if family in ("trousers", "kit", "cricket-kit", "tracksuit"):
+                    continue
                 products.append(
                     dict(
                         id=f"{key}-{i+1}",

@@ -285,7 +285,21 @@ class TextPosition(BaseModel):
     side: PrintPanel
 
 
+class DesignZone(BaseModel):
+    base: str = Field(pattern=r"^#[a-fA-F0-9]{6}$")
+    ink: str = Field(pattern=r"^#[a-fA-F0-9]{6}$")
+    fade: str = Field(default="#151b22", pattern=r"^#[a-fA-F0-9]{6}$")
+    pattern: str = Field(max_length=80)
+    enabled: bool = True
+    scale: float = Field(default=1, ge=.25, le=3)
+    angle: float = Field(default=0, ge=-180, le=180)
+    gradient: float = Field(default=0, ge=0, le=1)
+    direction: float = Field(default=90, ge=0, le=360)
+
+
 class DesignConfig(BaseModel):
+    zones: dict[Literal["front", "back", "left sleeve", "right sleeve", "collar", "cuff", "hem", "drawcord"], DesignZone] = Field(default_factory=dict)
+
     textPositions: dict[Literal["team", "custom", "name", "number"], TextPosition] = Field(default_factory=dict)
 
     gradientStrength: float = Field(default=0,ge=0,le=1)

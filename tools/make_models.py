@@ -89,6 +89,10 @@ class Garment:
         )
 
     def save(self, name):
+        proportions = {"jersey": [.88, 1.17, 1], "shorts": [1.13, .78, 1]}
+        if name in proportions or name.split("-")[0] in ("short", "long", "tank"):
+            for node in self.nodes:
+                node["scale"] = proportions.get(name, proportions["jersey"])
         obj = dict(
             asset=dict(version="2.0", generator="KITFORGE garment generator"),
             scene=0,
@@ -126,7 +130,7 @@ def shirt(family, mesh=None, neck_style=None):
         neck = sqrt(max(0,1-(a/edge)**2))
         dip = max(0,1-abs(a)/edge) if neck_style=="v" and not back else neck
         top = .97-.18*abs(a)**1.4 - (.072 if back else .25 if neck_style=="v" else .165)*dip
-        hem = -.88+.014*cos(a*7)+.015*a
+        hem = -.88+.032*a*a
         if family=="cycling" and back: hem -= .085*(1-a*a)
         y = hem+(top-hem)*v
         x = a*width + .006*sin(v*8)*(1-v)
@@ -139,7 +143,7 @@ def shirt(family, mesh=None, neck_style=None):
         fold=(.013*sin(22*a+v*3)+.008*cos(a*39-v*5))*(1-v)**.7
         fold+=.018*sin(30*v+8*a)*exp(-((v-.68)/.15)**2)*abs(a)**2
         fold+=.015*sin(25*v+8*abs(a))*abs(a)**2*sin(pi*v)
-        return (x,y,side*(depth+fold*dome))
+        return (x,y,side*(depth+.24*fold*dome))
     mesh.surface("front",lambda u,v:panel(2*u-1,v),64,50)
     mesh.surface("back",lambda u,v:panel(1-2*u,v,True),64,50)
     def neckline(u,v):
@@ -179,7 +183,7 @@ def shirt(family, mesh=None, neck_style=None):
 def waistband(mesh, width, depth, base, height, gathered=0):
     def band(u, v):
         angle = 2 * pi * u
-        roll = .004 * sin(pi * v) + gathered * cos(42 * angle) * sin(pi * v)
+        roll = .004 * sin(pi * v) + gathered * (cos(42 * angle) * sin(pi * v) + .35 * cos(6 * pi * v))
         return (width + roll) * sin(angle), base + height * v, (depth + roll) * cos(angle)
 
     def inside(u, v):
@@ -194,24 +198,24 @@ def match_shorts(mesh):
     """Sewn front and back panels, separate leg hems, gathered waist and cords."""
     from math import exp, sqrt
 
-    rise, width, depth = .53, .392, .23
+    rise, width, depth = .46, .392, .23
     for side in (-1, 1):
         for back in (False, True):
             def panel(u, v):
                 t = u if (side == 1) != back else 1 - u
                 split = max(0, 1 - v / rise)
-                inseam = .103 * split ** .72
-                opening = .493 + .018 * sin(pi * v) - .101 * v ** 3
+                inseam = .061 * split ** .68
+                opening = .452 - .060 * v
                 x = side * (inseam + (opening - inseam) * t)
                 blend = min(1, max(0, (v - rise) / .26))
                 blend = blend * blend * (3 - 2 * blend)
                 leg = sin(pi * t) ** .66
                 hips = sqrt(max(0, 1 - t*t))
                 profile = leg * (1 - blend) + hips * blend
-                fold = .016 * cos(17*t + 6*v + side*.5) * exp(-((v-.56)/.25)**2)
-                gathered = .008 * sin(t*55 + v*4) * exp(-((v-.86)/.10)**2)
-                z = (depth - .069*(1-v) + fold + gathered + .014*back*sin(pi*v)) * profile
-                y = -.54 + 1.11*v + .019*cos(pi*t)*(1-v)**2
+                fold = .002 * cos(17*t + 6*v + side*.5) * exp(-((v-.56)/.25)**2)
+                gathered = 0
+                z = (depth - .105*(1-v) + fold + gathered + .014*back*sin(pi*v)) * profile
+                y = -.54 + 1.11*v
                 return x, y, -z if back else z
 
             def uv(u, v):
@@ -224,12 +228,14 @@ def match_shorts(mesh):
 
             mesh.surface("hem", hem, 44, 5)
 
-    waistband(mesh, width, depth, .565, .119, gathered=.007)
+    waistband(mesh, width, depth, .565, .081, gathered=.008)
     for position in (-1, 1):
         def cord(u, v):
             angle = 2*pi*u
-            return position*(.023+.021*v)+.009*cos(angle), .599-.25*v, .231+.019*sin(pi*v)+.009*sin(angle)
-        mesh.surface("drawcord", cord, 16, 20)
+            knot = .006 * exp(-((v - .91) / .027)**2)
+            radius = .005 + knot
+            return position*(.016 + .009*v + .004*sin(pi*v))+radius*cos(angle), .642-(.252 if position == 1 else .222)*v, .234+.016*sin(pi*v)+radius*sin(angle)
+        mesh.surface("drawcord", cord, 16, 48)
     return mesh
 
 

@@ -16,18 +16,67 @@ function Thumbnail({name,d,family}){
   },[name,d,family])
   return <canvas ref={ref} width="140" height="140" aria-hidden="true"/>
 }
-export function PatternPicker({d,set,setView,setHover,product}){
-  const [side,sideTo]=useState('front'),[group,groupTo]=useState('All designs'),[both,bothTo]=useState(false)
-  const [custom,load]=useState([])
-  useEffect(()=>{let active=true;api('/patterns').then(rows=>{if(active)load(rows.filter(x=>!x.family||x.family===product.family))}).catch(()=>{});return ()=>{active=false}},[product.family])
-  const builtins=group==='All designs'?Object.values(categories).flat():categories[group]
-  const customRows=custom.filter(x=>group==='All designs'||x.category===group)
-  const names=[...new Set([...builtins,...customRows.map(x=>x.name)])]
-  function change(name){
-    const tile=customRows.find(x=>x.name===name)?.tile||''
-    return both?{front:name,back:name,frontTile:tile,backTile:tile}:{[side]:name,[side+'Tile']:tile}
+export function PanelEditor({ d, set, setView, product, panels, mode }) {
+  const [selected, select] = useState('front')
+  const [group, setGroup] = useState('All designs')
+  const [custom, load] = useState([])
+  useEffect(() => {
+    let active = true
+    api('/patterns').then(rows => {
+      if (active) load(rows.filter(row => !row.family || row.family === product.family))
+    }).catch(() => {})
+    return () => { active = false }
+  }, [product.family])
+  const lower = lowerBody(product.family)
+  const keys = [...panels, 'collar', ...(lower ? ['hem'] : panels.includes('left sleeve') ? ['cuff'] : []), ...(product.family === 'shorts' ? ['drawcord'] : [])]
+  const side = keys.includes(selected) ? selected : 'front'
+  const label = {collar: lower ? 'Waistband' : 'Collar', cuff:'Cuffs', hem:'Hem', drawcord:'Drawcord'}
+  const trim = label[side]
+  const implicitBase = trim ? (d[side === 'hem' ? 'cuff' : side] || d.primary) : (side.includes('sleeve') ? d.sleeve : d.primary)
+  const zone = { base:implicitBase, ink:d[side + 'Ink'] || d.secondary, pattern:trim ? 'Solid' : d[side] || 'Solid',
+    scale:1, angle:0, enabled:true, gradient:0, fade:d.gradientColor || '#151b22', direction:90, ...d.zones?.[side] }
+  function update(patch, extra = {}) {
+    set({ ...extra, zones:{ ...d.zones, [side]:{...zone, ...patch} } })
   }
-  return <><div className="v2-switch">{['front','back'].map(x=><button key={x} aria-pressed={side===x} onClick={()=>{sideTo(x);setView({name:x==='back'?'Back':'Front'})}}>{x}</button>)}</div><label>Collection<select value={group} onChange={e=>groupTo(e.target.value)}>{['All designs',...Object.keys(categories)].map(x=><option key={x}>{x}</option>)}</select></label><label className="v2-check"><input type="checkbox" checked={both} onChange={e=>bothTo(e.target.checked)}/> Apply to both sides</label><button className="text-button" onClick={()=>set({back:d.front,backTile:d.frontTile||''})}>Copy front to back</button><div className="v2-grid">{names.map(name=><button key={name} aria-pressed={d[side]===name} onPointerEnter={e=>{if(e.pointerType==='mouse')setHover(change(name))}} onPointerLeave={()=>setHover(null)} onClick={()=>{setHover(null);set(change(name))}}>{customRows.some(x=>x.name===name)?<img alt="" src={customRows.find(x=>x.name===name).thumbnail||customRows.find(x=>x.name===name).tile}/>:<Thumbnail family={product.family} name={name} d={{...d,previewInk:d[side+"Ink"]}}/>}<span>{name}</span></button>)}</div></>
+  const patterns = group === 'All designs' ? Object.values(categories).flat() : categories[group]
+  const uploads = custom.filter(row => group === 'All designs' || group === row.category)
+  const names = [...new Set(['Solid','Breakaway', ...patterns, ...uploads.map(row => row.name)])]
+  function range(label, key, min, max, step) {
+    return <label>{label} ({zone[key]})<input type="range" min={min} max={max} step={step} value={zone[key]} onChange={e=>update({[key]:Number(e.target.value)})}/></label>
+  }
+  return <div className="stack">
+    <label>Garment area<select value={side} onChange={e=>{
+      const value=e.target.value
+      select(value)
+      const name={front:'Front',back:'Back','left sleeve':'Left','right sleeve':'Right'}[value]
+      if(name)setView({name})
+    }}>{keys.map(key=><option key={key} value={key}>{label[key] || key[0].toUpperCase()+key.slice(1)}</option>)}</select></label>
+    {mode!=='Gradient' && <label>Base colour<input type="color" value={zone.base} onChange={e=>update({base:e.target.value})}/></label>}
+    {mode==='Patterns' && <>
+      <label className="v2-check"><input type="checkbox" checked={zone.enabled} onChange={e=>update({enabled:e.target.checked})}/> Show pattern</label>
+      <label>Pattern colour<input type="color" value={zone.ink} onChange={e=>update({ink:e.target.value})}/></label>
+      {range('Pattern size','scale',.25,3,.05)}
+      {range('Pattern angle','angle',-180,180,1)}
+      <label>Collection<select value={group} onChange={e=>setGroup(e.target.value)}>{['All designs',...Object.keys(categories)].map(key=><option key={key}>{key}</option>)}</select></label>
+      <div className="v2-grid">{names.map(name=>{
+        const upload=uploads.find(row=>row.name===name)
+        return <button key={name} aria-pressed={zone.pattern===name} onClick={()=>update({pattern:name,enabled:name!=='Solid'}, ['front','back'].includes(side)?{[side+'Tile']:upload?.tile||''}:{})}>
+          {upload?.tile && ['front','back'].includes(side)?<img src={upload.thumbnail || upload.tile} alt=""/>:<Thumbnail name={name} family={product.family} d={{...d,primary:zone.base,previewInk:zone.ink}}/>}
+          <span>{name}</span>
+        </button>
+      })}</div>
+    </>}
+    {mode==='Gradient' && <>
+      <label>End colour<input type="color" value={zone.fade} onChange={e=>update({fade:e.target.value})}/></label>
+      {range('Strength','gradient',0,1,.01)}
+      {range('Direction','direction',0,360,1)}
+    </>}
+    <button className="button outline" onClick={()=>{
+      const zones={...d.zones}
+      delete zones[side]
+      set({zones})
+    }}>Reset this area</button>
+  </div>
 }
 export function Colours({d,set,product,fields}){
   const [zone,zoneTo]=useState('primary'),[recent,remember]=useState([]),[hex,type]=useState(d.primary)

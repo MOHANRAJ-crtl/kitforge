@@ -34,7 +34,7 @@ export function initialDesign(product) {
     sleeve: primary,
     panel: secondary,
     ink: '#ffffff',
-    front: product.family === 'skirt' ? 'Diagonal stripes' : lowerBody(product.family) ? 'Side panels' : 'Performance panels',
+    front: product.family === 'skirt' ? 'Diagonal stripes' : product.family === 'shorts' ? 'Breakaway' : lowerBody(product.family) ? 'Side panels' : 'Performance panels',
     back: lowerBody(product.family)?'Side panels':'Minimal',
     name: '',
     number: '',
@@ -58,6 +58,11 @@ function polygon(ctx, color, points) {
   ctx.fill()
 }
 export function drawPattern(ctx, pattern, d) {
+  if (pattern === 'Solid' || !pattern) return
+  if (pattern === 'Breakaway') {
+    polygon(ctx, d.secondary, [[0,0],[297,0],[246,113],[271,97],[195,230],[205,200],[102,348],[118,287],[0,435]])
+    return
+  }
   extraPattern(ctx,pattern,d)
   const { secondary: s, accent: a, panel: p } = d
   if (pattern === 'Gradient') {
@@ -178,23 +183,47 @@ function paint(canvas, side, config, images) {
         : side.includes('sleeve')
           ? config.sleeve
           : config.primary
+  const zone = config.zones?.[side]
+  if (zone) ctx.fillStyle = zone.base
   ctx.fillRect(0, 0, N, N)
+  if (zone) {
+    ctx.save()
+    ctx.translate(N/2,N/2)
+    ctx.rotate(zone.angle*Math.PI/180)
+    ctx.scale(zone.scale,zone.scale)
+    ctx.translate(-N/2,-N/2)
+    if (zone.enabled !== false) drawPattern(ctx, zone.pattern, {...config, primary: zone.base, secondary: zone.ink, accent: zone.ink, panel: zone.ink})
+    ctx.restore()
+    if (zone.gradient) {
+      const angle = (zone.direction ?? 90) * Math.PI / 180
+      const dx = Math.cos(angle) * N / 2
+      const dy = Math.sin(angle) * N / 2
+      const fade=ctx.createLinearGradient(N/2-dx,N/2-dy,N/2+dx,N/2+dy)
+      fade.addColorStop(0,'transparent')
+      fade.addColorStop(1,zone.fade)
+      ctx.save()
+      ctx.globalAlpha=zone.gradient
+      ctx.fillStyle=fade
+      ctx.fillRect(0,0,N,N)
+      ctx.restore()
+    }
+  }
   const panel = side.replace(/^bottom /, '')
   if (panel === 'collar' && side !== panel) {
     const trim = config.collarStyle === 'Minimal' ? config.primary : config.collarStyle === 'Contrast' ? config.accent : config.collar
     ctx.fillStyle = trim
     ctx.fillRect(0, 0, N, N)
   }
-  if (['front', 'back'].includes(panel)) drawPattern(ctx, config[panel], {...config,secondary:config[panel+"Ink"]||config.secondary})
+  if (!zone && ['front', 'back'].includes(panel)) drawPattern(ctx, config[panel], {...config,secondary:config[panel+"Ink"]||config.secondary})
   ctx.fillStyle = 'rgba(255,255,255,.075)'
   for (let y = 0; y < N; y += 5)
     for (let x = (y % 2) * 2; x < N; x += 5) ctx.fillRect(x, y, 1, 1)
   const tile = images[config.logos.length + (panel==='back'?1:0)]
-  if(tile && ['front','back'].includes(panel)){
+  if(tile && ['front','back'].includes(panel) && (!zone || zone.enabled !== false)){
     const unit=128
     for(let x=0;x<N;x+=unit)for(let y=0;y<N;y+=unit)ctx.drawImage(tile,x,y,unit,unit)
   }
-  if(config.gradientStrength>0 && ['front','back'].includes(panel)){
+  if(!zone && config.gradientStrength>0 && ['front','back'].includes(panel)){
     const gradient=ctx.createLinearGradient(0,config.gradientReverse?N:0,0,config.gradientReverse?0:N)
     gradient.addColorStop(0,'transparent')
     gradient.addColorStop(1,config.gradientColor||'#151b22')
@@ -280,7 +309,7 @@ function Garment({ family, config, onPlacement }) {
         materials[side] = new MeshStandardMaterial({
           map: texture,
           side: DoubleSide,
-          roughness: 0.94, roughnessMap:knitRoughness, normalMap:knitNormal, normalScale:new Vector2(.22,.22),
+          roughness: 0.94, roughnessMap:knitRoughness, normalMap:knitNormal, normalScale:new Vector2(.13,.13),
           polygonOffset: side === 'cuff',
           polygonOffsetFactor: -2,
         })
