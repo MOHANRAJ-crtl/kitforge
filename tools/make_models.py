@@ -90,7 +90,7 @@ class Garment:
 
     def save(self, name):
         proportions = {"jersey": [.88, 1.17, 1], "shorts": [1.13, .78, 1]}
-        if name in proportions or name.split("-")[0] in ("short", "long", "tank"):
+        if name in proportions or name in ("polo", "football", "vneck") or name.split("-")[0] in ("short", "long", "tank"):
             for node in self.nodes:
                 node["scale"] = proportions.get(name, proportions["jersey"])
         obj = dict(

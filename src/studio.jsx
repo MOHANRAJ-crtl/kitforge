@@ -550,7 +550,7 @@ export default function Studio({
             </form>
           ) : (
             <>
-              {tab==='Designs'&&<div className="template-grid">{looks.map(l=><button key={l.id} aria-pressed={d.front===l.pattern&&d.primary===l.colors[0]} onClick={()=>set(lookSettings(l))}><img src={'/art/looks/'+product.family+'-'+l.id+'.webp'} alt=""/>{l.name}</button>)}</div>}
+              {tab==='Designs'&&<div className="template-grid">{looks.map(l=><button key={l.id} aria-pressed={d.front===l.pattern&&d.primary===l.colors[0]} onClick={()=>set(lookSettings(l))}><img src={'/art/looks/'+product.family+'-'+l.id+'.webp?fit=2'} alt=""/>{l.name}</button>)}</div>}
               {['Patterns','Colours','Gradient'].includes(tab) && <PanelEditor {...{d,set,setView,product,panels}} mode={tab}/>}
               {tab==='Colours' && <details><summary>Global colours</summary><Colours {...{d,set,product}} fields={availableColours}/></details>}
               {tab==='Construction'&&<Construction {...{d,set,product}}/>}

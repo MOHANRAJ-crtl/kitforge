@@ -271,7 +271,7 @@ function Garment({ family, config, onPlacement }) {
   const cut=config.cut || (family==='long'?'long':family==='sleeveless'?'tank':'short')
   const neck=config.neck || (family==='polo'?'polo':'crew')
   const modelId=customizable && (config.cut||config.neck)?cut+'-'+neck:family
-  const {scene}=useGLTF('/models/'+modelId+'.glb')
+  const {scene}=useGLTF('/models/'+modelId+'.glb?fit=2')
   const [images, setImages] = useState([])
   const logoSources = JSON.stringify([...config.logos.map((logo) => logo.src),config.frontTile||'',config.backTile||''])
   useEffect(() => {

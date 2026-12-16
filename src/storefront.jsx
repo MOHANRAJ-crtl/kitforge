@@ -20,7 +20,7 @@ import {
   UsersRound,
 } from 'lucide-react'
 import { motion, useReducedMotion } from 'motion/react'
-import { money, ProductCard, productArt, SportCard } from './shared'
+import { money, ProductCard, productArt, SportCard, sportImage } from './shared'
 
 const benefits = [
   [Truck, 'Pan-India Delivery', 'Made for teams across India'],
@@ -86,7 +86,7 @@ function Campaign() {
     return () => clearInterval(timer)
   }, [playing, reduced])
   return <section className="motion-campaign" aria-label="KITFORGE sports campaign">
-    {campaignFrames.map((sport, i) => <img key={sport} src={`/art/${sport}.webp`} alt="" className={active === i ? 'campaign-frame active' : 'campaign-frame'} loading="lazy" />)}
+    {campaignFrames.map((sport, i) => <img key={sport} src={sportImage({id:sport})} alt="" className={active === i ? 'campaign-frame active' : 'campaign-frame'} loading="lazy" />)}
     <div className="campaign-copy"><p className="eyebrow">Made for the game</p><h2>Different sports.<br/>One team spirit.</h2><Link className="button lime" to="/sports">Explore all sports <ArrowRight size={18}/></Link></div>
     <div className="campaign-controls">{campaignFrames.map((sport,i) => <button key={sport} aria-label={`Show ${sport}`} aria-pressed={active===i} onClick={()=>setActive(i)} className={active===i?'active':''}/>)}<button className="campaign-pause" onClick={()=>setPlaying(v=>!v)}>{playing?'Pause':'Play'}</button></div>
   </section>
@@ -162,7 +162,7 @@ export function Home({ sports, products, ...card }) {
             Launch 3D Designer <ArrowUpRight size={18} />
           </Link>
         </div>
-        <video controls={!!reduced} autoPlay={!reduced} muted playsInline loop preload="metadata" poster="/art/looks/polo-atlas.webp" aria-label="Atlas polo turntable"><source src="/media/atlas-turntable.mp4" type="video/mp4"/></video>
+        <video controls={!!reduced} autoPlay={!reduced} muted playsInline loop preload="metadata" poster="/media/designer-fit-poster.webp" aria-label="KitForge jersey turntable"><source src="/media/designer-fit-loop.mp4" type="video/mp4"/></video>
       </section>
       <section className="section split white">
         <div>
@@ -365,7 +365,7 @@ export function Shop({
         className={sport ? 'sport-editorial' : ''}
         style={sport?{background:campaigns[sport.id]?.[2]||'#c8d2c6'}:undefined}
       >
-        <h1>{heading}</h1>{sport&&<><h2>{campaigns[sport.id]?.[0]||'Team collection.'}</h2><img src={sport.image||sport.thumbnail} alt=""/></>}
+        <h1>{heading}</h1>{sport&&<><h2>{campaigns[sport.id]?.[0]||'Team collection.'}</h2><img src={sportImage(sport)||sport.thumbnail} alt=""/></>}
         <p>
           {designOnly
             ? 'Choose a product to open the 3D studio.'

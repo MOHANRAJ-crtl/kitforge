@@ -3,7 +3,7 @@ import { api } from './shared'
 import { useEffect,useRef,useState } from 'react'
 import { categories } from './designLibrary'
 import { drawPattern, initialDesign } from './garment'
-function Thumbnail({name,d,family}){
+function Thumbnail({name,d,family,side}){
   const ref=useRef(null)
   useEffect(()=>{
     const ctx=ref.current.getContext('2d')
@@ -11,9 +11,27 @@ function Thumbnail({name,d,family}){
     ctx.scale(140/512,140/512)
     const lower=lowerBody(family)
     const shape=new Path2D(lower?(family==='skirt'?'M135 70H377L461 381Q255 416 51 381Z':family==='shorts'?'M99 65Q256 76 413 65L438 355 271 355 256 245 242 355 74 355Z':'M96 26Q256 38 416 26L393 475 274 475 256 209 240 475 116 475Z'):'M174 32 Q205 77 256 77 Q307 77 338 32 L408 66 496 166 427 221 378 164 382 466 Q255 489 130 466 L133 164 85 221 16 166 105 66 Z')
-    ctx.clip(shape);ctx.fillStyle=d.primary;ctx.fillRect(0,0,512,512);drawPattern(ctx,name,{...d,secondary:d.previewInk||d.secondary})
+    ctx.clip(shape)
+    ctx.fillStyle=d.primary
+    ctx.fillRect(0,0,512,512)
+    if (side?.includes('sleeve') && !lower) {
+      const left = side === 'right sleeve'
+      const sleeve = new Path2D(left ? 'M105 66L16 166 85 221 133 164Z' : 'M408 66L496 166 427 221 378 164Z')
+      ctx.save()
+      ctx.clip(sleeve)
+      ctx.fillStyle=d.previewBase
+      ctx.fillRect(0,0,512,512)
+      ctx.translate(left ? 14 : 376,60)
+      ctx.scale(0.24,0.32)
+      drawPattern(ctx,name,{...d,primary:d.previewBase,secondary:d.previewInk,accent:d.previewInk,panel:d.previewInk})
+      ctx.restore()
+    } else {
+      ctx.fillStyle=d.previewBase
+      ctx.fillRect(0,0,512,512)
+      drawPattern(ctx,name,{...d,primary:d.previewBase,secondary:d.previewInk,accent:d.previewInk,panel:d.previewInk})
+    }
     const light=ctx.createLinearGradient(75,0,440,0);light.addColorStop(0,'#0006');light.addColorStop(.32,'#fff2');light.addColorStop(.58,'#0001');light.addColorStop(1,'#0005');ctx.fillStyle=light;ctx.fillRect(0,0,512,512);ctx.restore()
-  },[name,d,family])
+  },[name,d,family,side])
   return <canvas ref={ref} width="140" height="140" aria-hidden="true"/>
 }
 export function PanelEditor({ d, set, setView, product, panels, mode }) {
@@ -61,7 +79,7 @@ export function PanelEditor({ d, set, setView, product, panels, mode }) {
       <div className="v2-grid">{names.map(name=>{
         const upload=uploads.find(row=>row.name===name)
         return <button key={name} aria-pressed={zone.pattern===name} onClick={()=>update({pattern:name,enabled:name!=='Solid'}, ['front','back'].includes(side)?{[side+'Tile']:upload?.tile||''}:{})}>
-          {upload?.tile && ['front','back'].includes(side)?<img src={upload.thumbnail || upload.tile} alt=""/>:<Thumbnail name={name} family={product.family} d={{...d,primary:zone.base,previewInk:zone.ink}}/>}
+          {upload?.tile && ['front','back'].includes(side)?<img src={upload.thumbnail || upload.tile} alt=""/>:<Thumbnail name={name} family={product.family} side={side} d={{...d,previewBase:zone.base,previewInk:zone.ink}}/>}
           <span>{name}</span>
         </button>
       })}</div>

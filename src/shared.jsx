@@ -53,14 +53,18 @@ export function productArt(p,back=false,color=p.colors[0]){
   const base=(import.meta.env.VITE_PRODUCT_IMAGE_BASE || '/art/products').replace(/\/$/,'')
   return base+'/'+p.family+'-'+p.colors[0].slice(1)+(color===p.colors[0]?'':'-'+color.slice(1))+'-'+(back?'back':'front')+'.webp'
 }
+const athletePhotoIds = new Set(['cricket','football','kabaddi','basketball','volleyball','badminton','tennis','field-hockey'])
+export function sportImage(sport) {
+  return athletePhotoIds.has(sport.id) ? '/art/athletes/' + sport.id + '.webp' : sport.image
+}
 export function SportCard({ sport }) {
   return (
     <Link className="sport-card" to={`/sports/${sport.id}`}>
       <div className="sport-picture">
-        {sport.image ? (
+        {sportImage(sport) ? (
           <img
-            src={sport.image}
-            alt={`KITFORGE ${sport.name} apparel`}
+            src={sportImage(sport)}
+            alt={`${sport.name} players`}
             loading="lazy"
           />
         ) : sport.thumbnail ? (
