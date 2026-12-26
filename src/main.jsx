@@ -39,6 +39,8 @@ import {
 
 const Studio = lazy(() => import('./studio'))
 const Render = lazy(() => import('./render'))
+const PollList = lazy(() => import('./TeamPoll').then(m => ({ default: m.PollList })))
+const PollView = lazy(() => import('./TeamPoll').then(m => ({ default: m.PollView })))
 function Brand() {
   return (
     <Link className="brand" to="/" aria-label="KITFORGE home">
@@ -305,10 +307,20 @@ function App() {
   useEffect(() => {
     window.scrollTo(0, 0)
   }, [loc.pathname])
+  const [catalogueError, setCatalogueError] = useState('')
+  const demoFallback = import.meta.env.DEV || new URLSearchParams(loc.search).get('demo') === '1'
   function refresh() {
+    setCatalogueError('')
     api('/catalogue')
-      .then(setCatalogue)
-      .catch(() => {})
+      .then((data) => {
+        setCatalogue(data)
+        setCatalogueError('')
+      })
+      .catch((err) => {
+        if (!demoFallback) {
+          setCatalogueError(err.message || 'Could not load catalogue from server.')
+        }
+      })
   }
   useEffect(() => {
     if (!rendering) refresh()
@@ -322,9 +334,10 @@ function App() {
     setCartState(value)
   }
   function add(item) {
-    if (cart.length >= 40)
+    const batch=Array.isArray(item)?item:[item]
+    if (cart.length+batch.length > 40)
       throw new Error('Your bag can hold up to 40 entries.')
-    setCart([...cart, { ...item, key: crypto.randomUUID() }])
+    setCart([...cart, ...batch.map(entry=>({...entry,key:crypto.randomUUID()}))])
   }
   function toggle(id) {
     const value = wishlist.includes(id)
@@ -340,7 +353,7 @@ function App() {
   const props = { ...catalogue, wishlist, toggle }
   return (
     <>
-      {!rendering && (
+      {!rendering && !loc.pathname.startsWith("/studio/") && (
         <>
           <a className="skip" href="#content">
             Skip to content
@@ -349,6 +362,12 @@ function App() {
             sports={catalogue.sports}
             count={cart.reduce((sum, item) => sum + item.quantity, 0)}
           />
+          {catalogueError && (
+            <div role="alert" className="site-alert">
+              <span>{catalogueError}</span>
+              <button type="button" className="button lime" onClick={refresh}>Retry</button>
+            </div>
+          )}
           {alert && (
             <div role="alert" className="site-alert">
               {alert}
@@ -407,6 +426,8 @@ function App() {
               path="/bulk"
               element={<Bulk {...props} {...{ session }} />}
             />
+            <Route path="/polls" element={<PollList session={session} />} />
+            <Route path="/poll/:id" element={<PollView session={session} />} />
             <Route
               path="/admin"
               element={<Admin {...{ session, refresh }} />}

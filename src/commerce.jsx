@@ -1,4 +1,5 @@
 import PatternAdmin from './patternAdmin'
+import AdminDashboard from './AdminDashboard'
 import { useEffect, useRef, useState } from 'react'
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { ArrowRight, CheckCircle2, Package, Trash2 } from 'lucide-react'
@@ -159,6 +160,9 @@ export function Account({ session, setSession }) {
         <Link className="button outline" to="/wishlist">
           Wishlist
         </Link>
+        <Link className="button outline" to="/polls">
+          Team polls
+        </Link>
         <Link className="button outline" to="/tracking">
           Order tracking
         </Link>
@@ -286,7 +290,9 @@ export function Cart({ cart, setCart, products }) {
                         ? `${item.players.length} player entries`
                         : item.size}
                     </p>
-                    {p && <p>{money(p.price)} per item</p>}
+                    {item.design&&<p>{item.design.name} {item.design.number}</p>}
+                      {item.localOnly&&<p>Local preview only &middot; Advanced styling requires order support.</p>}
+                      {p && <p>{money(p.price)} per item</p>}
                     {item.players?.length ? (
                       <small>{item.quantity} items</small>
                     ) : (
@@ -346,6 +352,7 @@ export function Checkout({ cart, setCart, session, products, paymentMode }) {
   const request = useRef(null)
   const payOnline = paymentMode === 'razorpay'
   const navigate = useNavigate()
+  if(cart.some(item=>item.localOnly))return <main className="section interior">Advanced local designs cannot be submitted yet. <Link to="/cart">Return to cart</Link></main>
   if (!session) return <SignInPrompt next="/checkout" />
   if (!cart.length)
     return (
@@ -728,10 +735,7 @@ export function Bulk({ sports, session }) {
 }
 const stages = ['Placed', 'In production', 'Shipped', 'Delivered', 'Cancelled']
 export function Admin({ session, refresh }) {
-  const [tab, setTab] = useState('Products')
-  const [message, setMessage] = useState('')
   const [revision, setRevision] = useState(0)
-  const [query, setQuery] = useState('')
   const allowed = session?.user.role === 'admin'
   const { data, error, loading } = useResource(
     allowed ? '/admin' : null,
@@ -745,180 +749,14 @@ export function Admin({ session, refresh }) {
         <h1>Administrator access required.</h1>
       </main>
     )
-  async function update(e, path) {
-    e.preventDefault()
-    const form = new FormData(e.currentTarget)
-    const body = Object.fromEntries(form)
-    if (path.includes('/products/')) {
-      body.price = Number(body.price)
-      body.available = form.has('available')
-    }
-    try {
-      await api(path, { method: 'PATCH', body }, session)
-      setMessage('Changes saved.')
-      setRevision((i) => i + 1)
-      refresh()
-    } catch (err) {
-      setMessage(err.message)
-    }
-  }
   return (
-    <main className="section interior">
-      <h1>Admin dashboard.</h1>
-      <div className="admin-kpis">
-        {[
-          ['Products', data?.products.length],
-          ['Orders', data?.orders.length],
-          ['Quote requests', data?.quotes.length],
-          [
-            'Order value',
-            data
-              ? money(
-                  data.orders
-                    .filter((o) => o.status !== 'Cancelled')
-                    .reduce((s, o) => s + o.total, 0),
-                )
-              : null,
-          ],
-        ].map(([name, value]) => (
-          <div key={name}>
-            <small>{name}</small>
-            <strong>{value ?? '…'}</strong>
-          </div>
-        ))}
-      </div>
-      <div className="filter-tabs">
-        {['Products', 'Orders', 'Quotes', 'Patterns'].map((x) => (
-          <button
-            key={x}
-            className={x === tab ? 'active' : ''}
-            onClick={() => {
-              setTab(x)
-              setQuery('')
-            }}
-          >
-            {x}
-          </button>
-        ))}
-      </div>
-      <p role="status">{message}</p>
-      {loading && <p>Loading dashboard…</p>}
-      {error && <p className="error">{error}</p>}
-      {data && tab==='Patterns'&&<PatternAdmin data={data} session={session} reload={()=>setRevision(v=>v+1)}/>}
-      {data && tab === 'Products' && (
-        <>
-          <input
-            type="search"
-            placeholder="Search catalogue"
-            aria-label="Search catalogue"
-            value={query}
-            onChange={(e) => setQuery(e.target.value)}
-          />
-          <div className="admin-list">
-            {data.products
-              .filter((p) =>
-                `${p.name} ${p.sportName}`
-                  .toLowerCase()
-                  .includes(query.toLowerCase()),
-              )
-              .map((p) => (
-                <form
-                  key={p.id}
-                  className="admin-row"
-                  onSubmit={(e) => update(e, `/admin/products/${p.id}`)}
-                >
-                  <div>
-                    <strong>{p.name}</strong>
-                    <small>{p.sportName}</small>
-                  </div>
-                  <label>
-                    Price (₹)
-                    <input
-                      type="number"
-                      name="price"
-                      min="1"
-                      max="1000000"
-                      required
-                      defaultValue={p.price}
-                    />
-                  </label>
-                  <label>Garment model<select name="family" defaultValue={p.family}>{['jersey','polo','sleeveless','long','shorts','skirt','hoodie','kit','cricket-kit','tracksuit','football','vneck','cycling','singlet'].map(x=><option key={x}>{x}</option>)}</select></label>
-                  <label>Product palette<select name="palette" defaultValue={{'#171b19':'charcoal','#163e7e':'blue','#a72835':'red','#663ca4':'purple'}[p.colors[0]]}>{['charcoal','blue','red','purple'].map(x=><option key={x}>{x}</option>)}</select></label>
-                  <label className="checkbox">
-                    <input
-                      type="checkbox"
-                      name="available"
-                      defaultChecked={p.available}
-                    />{' '}
-                    Available
-                  </label>
-                  <button className="button outline">Save</button>
-                </form>
-              ))}
-          </div>
-        </>
-      )}
-      {data && tab === 'Orders' && (
-        <div className="admin-list">
-          {data.orders.length === 0 && <p className="empty">No orders yet.</p>}
-          {data.orders.map((o) => (
-            <form
-              key={o.id}
-              className="admin-row"
-              onSubmit={(e) => update(e, `/admin/orders/${o.id}`)}
-            >
-              <div>
-                <Link to={`/orders/${o.id}`}>
-                  <strong>{o.id}</strong>
-                </Link>
-                <small>
-                  {o.owner} · {money(o.total)}
-                </small>
-              </div>
-              <label>
-                Status
-                <select
-                  name="status"
-                  aria-label="Status"
-                  defaultValue={o.status}
-                >
-                  {stages.map((s) => (
-                    <option key={s}>{s}</option>
-                  ))}
-                </select>
-              </label>
-              <label>
-                Tracking
-                <input
-                  name="tracking"
-                  defaultValue={o.tracking}
-                  maxLength="100"
-                />
-              </label>
-              <button className="button outline">Save</button>
-            </form>
-          ))}
-        </div>
-      )}
-      {data && tab === 'Quotes' && (
-        <div className="admin-list">
-          {data.quotes.length === 0 && (
-            <p className="empty">No quote requests yet.</p>
-          )}
-          {data.quotes.map((q) => (
-            <div className="admin-row" key={q.id}>
-              <div>
-                <strong>{q.team}</strong>
-                <small>{q.email}</small>
-              </div>
-              <div>
-                {q.sport} · {q.quantity} items
-              </div>
-              <p>{q.details}</p>
-            </div>
-          ))}
-        </div>
-      )}
-    </main>
+    <AdminDashboard
+      data={data}
+      error={error}
+      loading={loading}
+      session={session}
+      reload={() => setRevision((i) => i + 1)}
+      refresh={refresh}
+    />
   )
 }

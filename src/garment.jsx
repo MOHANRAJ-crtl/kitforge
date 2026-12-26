@@ -1,25 +1,51 @@
 import { textFields, textMetrics, textPlacement } from './garmentPlacement'
 import {lowerBody} from './looks'
 import { Suspense, useEffect, useMemo, useRef, useState } from 'react'
-import { Canvas, useFrame, useThree } from '@react-three/fiber'
+import { Canvas, useFrame, useThree, useLoader } from '@react-three/fiber'
 import { OrbitControls, useGLTF } from '@react-three/drei'
 import {
-  Spherical, Vector3, CanvasTexture,
+  Box3, Spherical, Vector3, CanvasTexture,
   TextureLoader, RepeatWrapping, Vector2,
   DoubleSide,
-  MeshStandardMaterial,
+  MeshPhysicalMaterial, LinearFilter, LinearMipmapLinearFilter,
   SRGBColorSpace,
 } from 'three'
 
 import { categories, extraPattern } from './designLibrary'
 export const patterns = Object.values(categories).flat()
-function textileMap(name){
-  const map = new TextureLoader().load('/art/fabric/'+name+'.png')
-  map.wrapS=map.wrapT=RepeatWrapping
-  map.repeat.set(6,8)
+// Keep saved placement, thumbnails and pattern generators in 512 design units.
+// Allocate pixels by panel coverage. Narrow bindings never need a full torso map.
+const weaveURLs = ['/art/fabric/interlock-normal.png', '/art/fabric/interlock-roughness.png']
+function panelSpec(side, compact, family) {
+  const main = /^(bottom )?(front|back)$/.test(side)
+  const lower = lowerBody(family) || side.startsWith('bottom ')
+  if (main) {
+    if (lower) return compact ? [1024,1024,18,16] : [1536,1536,18,16]
+    return compact ? [1024,1536,19,25] : [1536,2048,19,25]
+  }
+  if (side.includes('sleeve')) {
+    const long = ['long','hoodie','tracksuit'].includes(family) || family.startsWith('long-')
+    if (long) return compact ? [512,1024,13,19] : [768,1536,13,19]
+    return compact ? [768,512,14,7] : [1024,768,14,7]
+  }
+  if (side==='hood') return [1024,768,21,11]
+  if (/lapel|placket|drawcord/.test(side)) return [256,256,3,4]
+  return [compact ? 512 : 1024,128,13,1]
+}
+function finishMap(source, u, v, anisotropy) {
+  // Shared image source, independent UV transform. Linear data, not artwork.
+  const map = source.clone()
+  map.wrapS = map.wrapT = RepeatWrapping
+  map.repeat.set(u,v)
+  map.anisotropy = Math.min(anisotropy,2)
+  map.needsUpdate = true
   return map
 }
-const knitNormal=textileMap('knit-normal'), knitRoughness=textileMap('knit-roughness')
+function aspectFor(side, {family, cut}) {
+  if (side.includes('sleeve')) return (cut ? cut==='long' : ['long','hoodie','tracksuit'].includes(family)) ? .61 : 1.48
+  if (side==='front'||side==='back') return lowerBody(family) ? 1 : .59
+  return 1
+}
 export function initialDesign(product) {
   const [primary, secondary, accent] = product.colors
   return {
@@ -165,8 +191,44 @@ export function drawPattern(ctx, pattern, d) {
     ])
   }
 }
+function printPattern(ctx, pattern, design, aspect) {
+  if (pattern !== 'Honeycomb' && pattern !== 'Hexagonal') {
+    drawPattern(ctx,pattern,design)
+    return
+  }
+  const radius = pattern==='Hexagonal' ? 43 : 19
+  const half = radius*Math.sqrt(3)/2
+  ctx.save()
+  ctx.scale(1,aspect)
+  ctx.strokeStyle = design.accent
+  ctx.lineWidth = 1.3
+  ctx.lineCap = 'round'
+  ctx.beginPath()
+  for(let row=-1;row<=Math.ceil(N/(aspect*1.5*radius))+1;row++){
+    const y = row*1.5*radius
+    for(let col=-1;col<=Math.ceil(N/(2*half))+1;col++){
+      const x = (2*col + (row&1))*half
+      ctx.moveTo(x-half,y-radius/2)
+      ctx.lineTo(x,y-radius)
+      ctx.lineTo(x+half,y-radius/2)
+      ctx.lineTo(x+half,y+radius/2)
+    }
+  }
+  ctx.stroke()
+  ctx.restore()
+}
+
+export function swatch(canvas,side,config,style){
+  paint(canvas,side,{...config,zones:{[side]:style},logos:[],team:'',custom:'',name:'',number:'',sponsor:'',noMark:true},[])
+}
 function paint(canvas, side, config, images) {
   const ctx = canvas.getContext('2d')
+  ctx.setTransform(canvas.width/N,0,0,canvas.height/N,0,0)
+  ctx.imageSmoothingEnabled = true
+  ctx.imageSmoothingQuality = 'high'
+  ctx.globalAlpha = 1
+  ctx.lineWidth = 1
+  const aspect = aspectFor(side,config)
   ctx.fillStyle =
     side === 'drawcord' ? (config.drawcord || config.accent)
       : side === 'hem' ? (config.sleeveStyle === 'Contrast cuff' ? config.accent : (config.cuff || config.secondary))
@@ -188,11 +250,12 @@ function paint(canvas, side, config, images) {
   ctx.fillRect(0, 0, N, N)
   if (zone) {
     ctx.save()
-    ctx.translate(N/2,N/2)
+    ctx.translate(N/2+(zone.offsetX||0)*N,N/2+(zone.offsetY||0)*N)
     ctx.rotate(zone.angle*Math.PI/180)
-    ctx.scale(zone.scale,zone.scale)
+    ctx.scale(zone.scale*(zone.flipX?-1:1),zone.scale*(zone.flipY?-1:1))
+    ctx.globalAlpha=zone.opacity??1
     ctx.translate(-N/2,-N/2)
-    if (zone.enabled !== false) drawPattern(ctx, zone.pattern, {...config, primary: zone.base, secondary: zone.ink, accent: zone.ink, panel: zone.ink})
+    if (zone.enabled !== false) printPattern(ctx, zone.pattern, {...config, primary: zone.base, secondary: zone.ink, accent: zone.accent||zone.ink, panel: zone.panel||zone.ink},aspect)
     ctx.restore()
     if (zone.gradient) {
       const angle = (zone.direction ?? 90) * Math.PI / 180
@@ -209,19 +272,16 @@ function paint(canvas, side, config, images) {
     }
   }
   const panel = side.replace(/^bottom /, '')
-  if (panel === 'collar' && side !== panel) {
+  if (!zone && panel === 'collar' && side !== panel) {
     const trim = config.collarStyle === 'Minimal' ? config.primary : config.collarStyle === 'Contrast' ? config.accent : config.collar
     ctx.fillStyle = trim
     ctx.fillRect(0, 0, N, N)
   }
-  if (!zone && ['front', 'back'].includes(panel)) drawPattern(ctx, config[panel], {...config,secondary:config[panel+"Ink"]||config.secondary})
-  ctx.fillStyle = 'rgba(255,255,255,.075)'
-  for (let y = 0; y < N; y += 5)
-    for (let x = (y % 2) * 2; x < N; x += 5) ctx.fillRect(x, y, 1, 1)
+  if (!zone && ['front', 'back'].includes(panel)) printPattern(ctx, config[panel], {...config,secondary:config[panel+"Ink"]||config.secondary},aspect)
   const tile = images[config.logos.length + (panel==='back'?1:0)]
   if(tile && ['front','back'].includes(panel) && (!zone || zone.enabled !== false)){
-    const unit=128
-    for(let x=0;x<N;x+=unit)for(let y=0;y<N;y+=unit)ctx.drawImage(tile,x,y,unit,unit)
+    const unit=128, row=lowerBody(config.family)?unit:unit*.59
+    for(let x=0;x<N;x+=unit)for(let y=0;y<N;y+=row)ctx.drawImage(tile,x,y,unit,row)
   }
   if(!zone && config.gradientStrength>0 && ['front','back'].includes(panel)){
     const gradient=ctx.createLinearGradient(0,config.gradientReverse?N:0,0,config.gradientReverse?0:N)
@@ -231,11 +291,16 @@ function paint(canvas, side, config, images) {
   }
   ctx.textAlign = 'center'  
   ctx.fillStyle = config.ink
-  if (side === 'front') {
+  if (side === 'front'&&!config.noMark) {
     ctx.save()
-    ctx.translate(lowerBody(config.family)?95:115, lowerBody(config.family)?135:104)
-    ctx.scale(0.54, 0.54)
-    ctx.fillStyle = config.secondary
+    const lower = lowerBody(config.family)
+    const diagonal = !lower && (zone?.pattern ?? config.front)==='Diagonal stripes' &&
+      (!zone || (zone.enabled !== false && zone.angle===0 && zone.scale===1 && !zone.offsetX && !zone.offsetY))
+    // Match the clear band between the two standard diagonal paths.
+    ctx.translate(lower ? 95 : diagonal ? 169 : 115, lower ? 135 : 104)
+    const mark = diagonal ? .435 : .54
+    ctx.scale(mark,mark*aspect)
+    ctx.fillStyle = diagonal ? config.ink : config.secondary
     ctx.fill(
       new Path2D(
         'M0 0H15V66H0Z M18 32L46 0H64L37 32L65 66H46Z M50 0H88L78 14H50Z M49 24H77L67 38H49Z',
@@ -249,29 +314,112 @@ function paint(canvas, side, config, images) {
     if (placement.side !== side) continue
     const { font, maxWidth } = textMetrics(ctx, config, key, placement, N)
     ctx.font = font
-    ctx.fillText(config[key], N * placement.x, N * placement.y, maxWidth)
+    ctx.save()
+    ctx.translate(N*placement.x,N*placement.y)
+    ctx.scale(1,Math.sqrt(aspect))
+    const type=config.typeStyles?.[key]||{}
+    ctx.rotate((type.rotation||0)*Math.PI/180)
+    ctx.letterSpacing=(type.spacing||0)+'px'
+    ctx.textAlign=type.align||'center'
+    const factor=Math.min(1,maxWidth/Math.max(1,ctx.measureText(config[key]).width))
+    ctx.scale(factor,factor)
+    if(type.weight){
+      ctx.lineJoin='round'
+      ctx.lineWidth=type.weight*2
+      ctx.strokeStyle=type.outline||'#000000'
+      ctx.strokeText(config[key],0,0)
+    }
+    ctx.fillText(config[key],0,0)
+    ctx.restore()
   }
   config.logos.forEach((logo, i) => {
     const img = images[i]
     if (logo.side !== side || !img) return
     const width = logo.size * N
-    const height = (width * img.height) / img.width
+    const height = width * img.naturalHeight / img.naturalWidth
     ctx.save()
     ctx.translate(logo.x * N, logo.y * N)
+    ctx.scale(1,aspect)
     ctx.rotate((logo.rotation * Math.PI) / 180)
     ctx.drawImage(img, -width / 2, -height / 2, width, height)
     ctx.restore()
   })
 }
-const panelName = mesh => mesh.name.replaceAll('_', ' ').replace(/_?\d+$/, '').trim()
+const panelName = mesh => mesh.name.replaceAll('_', ' ').replace(/[. ]?\d+$/, '').trim()
+
+// Additional print zones live in the parent panel's UV space. Keep legacy artwork continuous.
+function printRegion(side, x, y) {
+  if (!['front','back'].includes(side)) return side
+  const u = side === 'back' ? 1-x : x
+  if (y >= .969) return 'hem'
+  if (y < .115 && (u < .35 || u > .65)) return u < .5 ? 'left shoulder' : 'right shoulder'
+  if (u < .083 || u > .917) return u < .5 ? 'left side' : 'right side'
+  return side
+}
+function finishPanel(canvas, side, config, images) {
+  const trim = side.endsWith('cuff') || side.endsWith('facing')
+  const binding = ['binding','inner collar','lapel','placket'].includes(side)
+  const parent = trim ? 'cuff' : binding ? 'collar' : side
+  const direct = k => config.zones?.[k] || config.logos.some(l=>l.side===k) ||
+    textFields.some(([key])=>config[key] && textPlacement(config,key).side===k)
+  paint(canvas, direct(side) ? side : parent, config, images)
+  const ctx = canvas.getContext('2d')
+  if (side==='inner collar' && !direct(side)) {
+    ctx.fillStyle='rgba(235,238,240,.82)'
+    ctx.fillRect(0,0,N,N)
+  }
+  if (trim || side==='collar') {
+    ctx.fillStyle='rgba(0,0,0,.09)'
+    for(let i=0;i<N;i+=3) ctx.fillRect(i,0,1,N)
+  }
+  if (!['front','back'].includes(side) || lowerBody(config.family)) return
+  for(const [x,y,w,h] of [[0,.969,1,.031],[0,0,.35,.115],[.65,0,.35,.115],[0,.115,.083,.854],[.917,.115,.083,.854]]){
+    const region=printRegion(side,x+w/2,y+h/2)
+    if(!direct(region))continue
+    const overlay=document.createElement('canvas')
+    overlay.width=Math.max(128,Math.round(canvas.width*w))
+    overlay.height=Math.max(128,Math.round(canvas.height*h))
+    paint(overlay, region, config, images)
+    ctx.drawImage(overlay,x*N,y*N,w*N,h*N)
+  }
+}
 const clamp = (value, min, max) => Math.min(max, Math.max(min, value))
 
-function Garment({ family, config, onPlacement }) {
+const masks=['hem','left shoulder','right shoulder','left side','right side']
+const areaKey=s=>s.replace('facing','cuff').replace('inner hem','hem').replace(/^binding$/,'collar')
+// Match printRegion in the shader so hovering never repaints HD canvas maps.
+function outline(material,side,top){
+ const kfActive={value:-1},kfHover={value:-1}
+ const body=top&&['front','back'].includes(side)
+ const code=k=>k===areaKey(side)?0:body&&masks.includes(k)?1+masks.indexOf(k):-1
+ material.userData.mark=(selected,hkfHover)=>{kfActive.value=code(selected);kfHover.value=code(hkfHover)}
+ material.customProgramCacheKey=()=>body?side:'trim'
+ material.onBeforeCompile=shader=>{
+   Object.assign(shader.uniforms,{kfActive,kfHover})
+   shader.fragmentShader='uniform float kfActive,kfHover;\n'+shader.fragmentShader.replace('#include <map_fragment>',`
+   #include <map_fragment>
+   vec2 p=vMapUv;
+   float region=0.;
+   ${body?`
+   ${side==='back'?'p.x=1.-p.x;':''}
+   if(p.y>=.969)region=1.;
+   else if(p.y<.115&&(p.x<.35||p.x>.65))region=p.x<.5?2.:3.;
+   else if(p.x<.083||p.x>.917)region=p.x<.5?4.:5.;`:''}
+   if(region==kfHover)diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.68,1.,.06),.115);
+   vec2 edge=min(p,1.-p);
+   if(kfActive==region&&min(edge.x,edge.y)<.012&&fract((p.x+p.y)*54.)<.6)diffuseColor.rgb=vec3(.52,.91,.01);
+   `)
+ }
+}
+function Garment({ family, config, onPlacement, onBounds, selection, onSelect, onAreas }) {
   const customizable=['polo','jersey','long','sleeveless'].includes(family)
   const cut=config.cut || (family==='long'?'long':family==='sleeveless'?'tank':'short')
   const neck=config.neck || (family==='polo'?'polo':'crew')
   const modelId=customizable && (config.cut||config.neck)?cut+'-'+neck:family
-  const {scene}=useGLTF('/models/'+modelId+'.glb?fit=2')
+  const {scene}=useGLTF('/models/'+modelId+'.glb?fit=3')
+  const [normal, roughness] = useLoader(TextureLoader, weaveURLs)
+  const { invalidate, controls, gl, raycaster } = useThree()
+  const compact = useThree(s=>s.size.width<620 || s.gl.capabilities.maxTextureSize<2048)
   const [images, setImages] = useState([])
   const logoSources = JSON.stringify([...config.logos.map((logo) => logo.src),config.frontTile||'',config.backTile||''])
   useEffect(() => {
@@ -297,28 +445,58 @@ function Garment({ family, config, onPlacement }) {
   const model = useMemo(() => {
     const obj = scene.clone(true)
     const materials = {}
+    const anisotropy = Math.max(1, Math.min(compact ? 4 : 8, gl.capabilities.getMaxAnisotropy()))
     obj.traverse((mesh) => {
       if (!mesh.isMesh) return
       const side = panelName(mesh)
+      if (side.startsWith('welt ')) {
+        // Non-print geometry must never intercept placement hits.
+        mesh.raycast = () => {}
+        return
+      }
       if (!materials[side]) {
         const canvas = document.createElement('canvas')
-        canvas.width = canvas.height = N
+        const [width,height,u,v] = panelSpec(side,compact, modelId)
+        canvas.width = width
+        canvas.height = height
         const texture = new CanvasTexture(canvas)
         texture.colorSpace = SRGBColorSpace
         texture.flipY = false
-        materials[side] = new MeshStandardMaterial({
+        texture.anisotropy = anisotropy
+        texture.magFilter = LinearFilter
+        texture.minFilter = LinearMipmapLinearFilter
+        texture.generateMipmaps = true
+        materials[side] = new MeshPhysicalMaterial({
           map: texture,
           side: DoubleSide,
-          roughness: 0.94, roughnessMap:knitRoughness, normalMap:knitNormal, normalScale:new Vector2(.13,.13),
+          roughness: .94, metalness: 0, specularIntensity: .078,
+          sheen: .1, sheenColor: '#616161', sheenRoughness: .88,
+          roughnessMap:finishMap(roughness,u,v,anisotropy),
+          normalMap:finishMap(normal,u,v,anisotropy), normalScale:new Vector2(.54,.54),
           polygonOffset: side === 'cuff',
           polygonOffsetFactor: -2,
         })
       }
+      outline(materials[side],side,!lowerBody(family))
       mesh.material = materials[side]
     })
-    return { obj, materials }
-  }, [scene])
-  const { invalidate, controls, gl, raycaster } = useThree()
+    const box = new Box3().setFromObject(obj, true)
+    const center = box.getCenter(new Vector3())
+    obj.position.sub(center)
+    obj.updateMatrixWorld(true)
+    let radius=0
+    const vertex=new Vector3()
+    obj.traverse(mesh=>{
+      if(!mesh.isMesh)return
+      const pos=mesh.geometry.attributes.position
+      for(let i=0;i<pos.count;i++){
+        vertex.fromBufferAttribute(pos,i).applyMatrix4(mesh.matrixWorld)
+        radius=Math.max(radius,Math.hypot(vertex.x,vertex.z))
+      }
+    })
+    return { obj, materials, stamps: new Map(), bounds:{height:(box.max.y-box.min.y)/2, radius, depth:(box.max.z-box.min.z)/2} }
+  }, [scene,normal,roughness,compact,gl,modelId])
+  useEffect(()=>onBounds(model.bounds),[model,onBounds])
   const drag = useRef(null)
 
   function hit(side, uv) {
@@ -328,7 +506,7 @@ function Garment({ family, config, onPlacement }) {
       const image = images[index]
       if (logo.side !== side || !image) continue
       const dx = uv.x - logo.x
-      const dy = uv.y - logo.y
+      const dy = (uv.y - logo.y) / aspectFor(side,config)
       const angle = logo.rotation * Math.PI / 180
       const horizontal = dx * Math.cos(angle) + dy * Math.sin(angle)
       const vertical = -dx * Math.sin(angle) + dy * Math.cos(angle)
@@ -342,19 +520,47 @@ function Garment({ family, config, onPlacement }) {
       const { x, y, side: textSide } = textPlacement(config, key)
       if (!config[key] || textSide !== side) continue
       const { width, size } = textMetrics(ctx, config, key, { x, y }, N)
-      if (Math.abs(uv.x - x) <= width / N / 2 + .02 && uv.y >= y - size / N && uv.y <= y + .025) {
+      const type = config.typeStyles?.[key] || {}
+      const aspect = aspectFor(side, config)
+      const dx = uv.x - x
+      const dy = (uv.y - y) / Math.sqrt(aspect)
+      const angle = (type.rotation || 0) * Math.PI / 180
+      const lx = dx * Math.cos(angle) + dy * Math.sin(angle)
+      const ly = -dx * Math.sin(angle) + dy * Math.cos(angle)
+      const halfW = width / N / 2 + 0.025
+      const minX = type.align === 'left' ? -0.02 : type.align === 'right' ? -halfW * 2 : -halfW
+      const maxX = type.align === 'left' ? halfW * 2 : type.align === 'right' ? 0.02 : halfW
+      if (lx >= minX && lx <= maxX && ly >= -size / N - 0.015 && ly <= 0.03) {
         return { key, x, y }
       }
     }
     return null
   }
 
+  const down=useRef(null)
+  const hot=useRef(null)
+  useEffect(()=>{
+    const areas=[...Object.keys(model.materials).map(areaKey),...lowerBody(family)?[]:masks]
+    onAreas?.([...new Set(areas)])
+  },[model,onAreas,family])
+  function mark(k){
+    hot.current=k
+    for(const mat of Object.values(model.materials))mat.userData.mark(selection,k)
+    invalidate()
+  }
+  useEffect(()=>{mark(null)},[selection,model])
+  function area(e){
+    const side=areaKey(panelName(e.object))
+    return lowerBody(family)?side:printRegion(side,e.uv.x,e.uv.y)
+  }
   function startDrag(event) {
+    down.current=[event.clientX,event.clientY]
     if (event.button !== 0 || drag.current) return
     event.stopPropagation()
     const side = panelName(event.object)
     const target = hit(side, event.uv)
     if (!target) return
+    down.current=null
     event.target.setPointerCapture(event.pointerId)
     if (controls) controls.enabled = false
     gl.domElement.style.cursor = 'grabbing'
@@ -365,6 +571,8 @@ function Garment({ family, config, onPlacement }) {
   }
 
   function moveDrag(event) {
+    if(down.current&&Math.hypot(event.clientX-down.current[0],event.clientY-down.current[1])>5)down.current=null
+    if(!event.buttons&&event.pointerType!=='touch'&&hot.current!==area(event))mark(area(event))
     const active = drag.current
     if (!active) {
       event.stopPropagation()
@@ -402,8 +610,26 @@ function Garment({ family, config, onPlacement }) {
     gl.domElement.style.cursor = ''
   }, [controls, gl])
   useEffect(() => {
+    // Compare small print descriptors, never stringify an uploaded image per panel.
+    const { logos, zones, textPositions, frontTile, backTile, front, back, frontInk, backInk, ...shared } = config
+    for (const [field] of textFields) delete shared[field]
+    const common = JSON.stringify(shared)
     Object.entries(model.materials).forEach(([side, mat]) => {
-      paint(mat.map.image, side, config, images)
+      const regions = [side]
+      if (side.endsWith('cuff') || side.endsWith('facing')) regions.push('cuff')
+      if (['binding','inner collar','lapel','placket'].includes(side)) regions.push('collar')
+      if (['front','back'].includes(side)) regions.push('left shoulder','right shoulder','left side','right side','hem')
+      const artwork = logos.flatMap(({src,...logo},index)=>regions.includes(logo.side) ? [[index,logo]] : [])
+      const letters = textFields.flatMap(([field])=>{
+        const place = textPlacement(config,field)
+        return regions.includes(place.side) ? [[field,config[field],place]] : []
+      })
+      const print = side.endsWith('front') ? [front,frontInk] : side.endsWith('back') ? [back,backInk] : null
+      const stamp = common + JSON.stringify([print, regions.map(key=>zones?.[key]), artwork, letters])
+      const prev = model.stamps.get(side)
+      if (prev?.stamp===stamp && prev.images===images) return
+      model.stamps.set(side,{stamp,images})
+      finishPanel(mat.map.image, side, config, images)
       mat.map.needsUpdate = true
     })
     invalidate()
@@ -411,35 +637,72 @@ function Garment({ family, config, onPlacement }) {
   useEffect(
     () => () =>
       Object.values(model.materials).forEach((mat) => {
+        mat.normalMap.dispose()
+        mat.roughnessMap.dispose()
         mat.map.dispose()
         mat.dispose()
       }),
     [model],
   )
   const events = onPlacement ? {
+    onClick:e=>{e.stopPropagation();if(down.current&&e.delta<5)onSelect?.(area(e));down.current=null},
     onPointerDown: startDrag, onPointerMove: moveDrag, onPointerUp: finishDrag,
     onPointerCancel: event => finishDrag(event, true),
-    onPointerOut: () => { if (!drag.current) gl.domElement.style.cursor = '' },
+    onPointerOut: () => { if(hot.current)mark(null); if (!drag.current) gl.domElement.style.cursor = '' },
   } : {}
   return <primitive object={model.obj} dispose={null} {...events} />
 }
 const views = {
-  Front: [0, 0.12, 3.65],
-  Back: [0, 0.12, -3.65],
+  Front: [0, 0.68, 3.65],
+  Back: [0, 0.27, -3.65],
   Left: [-3.65, 0.12, 0],
   Right: [3.65, 0.12, 0],
   Reset: [0.35, 0.38, 3.65],
 }
-function Camera({ view, interactive }) {
-  const { camera, invalidate } = useThree()
+function Camera({ view, interactive, bounds }) {
+  const { camera, invalidate, size, gl } = useThree()
+  const [reserved, setReserved] = useState(0)
+  // Reserve the exact height of the existing overlay, including a wrapped button row.
+  useEffect(() => {
+    const canvas = gl.domElement
+    const tools = canvas.closest('.viewport')?.querySelector('.camera')
+    if (!tools || !interactive) return
+    const measure = () => {
+      const pixels = canvas.getBoundingClientRect().bottom - tools.getBoundingClientRect().top
+      setReserved(Math.max(0, Math.min(size.height * .45, pixels + 4)))
+    }
+    const observer = new ResizeObserver(measure)
+    observer.observe(tools)
+    measure()
+    return () => observer.disconnect()
+  }, [gl, interactive, size.width, size.height])
+  useEffect(() => {
+    if (reserved && size.width && size.height) {
+      camera.setViewOffset(size.width, size.height, 0, reserved / 2, size.width, size.height)
+    } else camera.clearViewOffset()
+    invalidate()
+  }, [reserved, size.width, size.height, camera, invalidate])
+  const lastView = useRef(null)
+  const tan = Math.tan(camera.fov*Math.PI/360)
+  const aspect = size.width / Math.max(size.height,1)
+  const distance = bounds ? Math.max(bounds.height*1.09/tan * size.height/Math.max(1,size.height-reserved)+bounds.depth,
+    bounds.radius*Math.hypot(1,1.09/(aspect*tan))) : 3.65
+  const maxDistance = Math.max(7,distance*1.7)
   const motion = useRef(null)
   useEffect(() => {
-    if(view.name==='Zoom in'||view.name==='Zoom out'){
-      camera.position.setLength(Math.max(1.7,Math.min(7,camera.position.length()*(view.name==='Zoom in'?.8:1.25))))
+    if(!bounds)return
+    const zoom = view.name==='Zoom in'||view.name==='Zoom out'
+    const requested = lastView.current !== view
+    lastView.current = view
+    if (zoom && requested) {
+      motion.current=null
+      camera.position.setLength(Math.max(1.7,Math.min(maxDistance,camera.position.length()*(view.name==='Zoom in'?.8:1.25))))
       invalidate()
       return
     }
     const dest = Number.isFinite(view.angle)?new Vector3(Math.sin(view.angle)*3.65,.12,Math.cos(view.angle)*3.65):new Vector3(...(views[view.name] || views.Reset))
+    if (zoom) dest.copy(camera.position)
+    dest.setLength(distance)
     if(!interactive || window.matchMedia('(prefers-reduced-motion: reduce)').matches){
       camera.position.copy(dest);camera.lookAt(0,0,0);invalidate();return
     }
@@ -448,7 +711,7 @@ function Camera({ view, interactive }) {
     const arc=Math.atan2(Math.sin(to.theta-from.theta),Math.cos(to.theta-from.theta))
     motion.current={from,to,arc,start:performance.now()}
     invalidate()
-  }, [view,camera,invalidate,interactive])
+  }, [view,camera,invalidate,interactive,bounds,distance,maxDistance])
   useFrame(()=>{
     const move=motion.current
     if(!move)return
@@ -457,7 +720,7 @@ function Camera({ view, interactive }) {
     camera.lookAt(0,0,0)
     if(t<1)invalidate();else motion.current=null
   })
-  return interactive && <OrbitControls makeDefault onStart={()=>{motion.current=null}} enablePan={false} minDistance={1.7} maxDistance={7}/>
+  return interactive && <OrbitControls makeDefault onStart={()=>{motion.current=null}} enablePan={false} minDistance={1.7} maxDistance={maxDistance}/>
 }
 export function GarmentViewport({
   product,
@@ -465,11 +728,13 @@ export function GarmentViewport({
   view,
   interactive = true,
   canvasRef,
-  onPlacement,
+  onPlacement, selection, onSelect, onAreas,
 }) {
+  const [bounds,setBounds]=useState(null)
   return (
     <Canvas
-      dpr={[1, 1.7]}
+      flat
+      dpr={[1, 2]}
       frameloop="demand"
       camera={{ position: [0.35, 0.38, 3.65], fov: 39 }}
       gl={{ antialias: true, preserveDrawingBuffer: true }}
@@ -480,13 +745,14 @@ export function GarmentViewport({
         <p className="webgl-message">Enable WebGL to use the 3D preview.</p>
       }
     >
-      <hemisphereLight args={['#f8f8ff','#747777',1.35]}/>
-      <directionalLight intensity={2.6} position={[-3, 5, 4]} />
-      <directionalLight intensity={2.2} position={[3, 3, -3]} />
+      <hemisphereLight args={['#ffffff','#c6c6c6',1.99]}/>
+      <directionalLight intensity={1.84} position={[-4, 4, 4]} />
+      <directionalLight intensity={2.08} position={[3, 3, -4]} />
+      <directionalLight intensity={.49} position={[3, 1, 4]} />
       <Suspense fallback={null}>
-        <Garment family={config.family||product.family} config={config} onPlacement={interactive ? onPlacement : undefined} />
+        <Garment {...{selection,onSelect,onAreas}} onBounds={setBounds} family={config.family||product.family} config={config} onPlacement={interactive ? onPlacement : undefined} />
       </Suspense>
-      <Camera view={view} interactive={interactive} />
+      <Camera bounds={bounds} view={view} interactive={interactive} />
     </Canvas>
   )
 }

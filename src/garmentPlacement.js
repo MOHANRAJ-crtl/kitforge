@@ -1,6 +1,7 @@
 export const textFields = [
   ['team', 'Team name', 36],
   ['custom', 'Custom text', 36],
+  ['sponsor','Sponsor text',36],
   ['name', 'Player name', 32],
   ['number', 'Player number', 6],
 ]
@@ -25,7 +26,7 @@ export function printablePanels(family, cut) {
 export function textPlacement(config, key) {
   return config.textPositions?.[key] ?? {
     x: config.textX ?? .5,
-    y: Math.min(.9, (config.textY ?? .38) + ({ custom: .12, number: .23 }[key] ?? 0)),
+    y: Math.min(.9, (config.textY ?? .38) + ({ sponsor:.34, custom: .12, number: .23 }[key] ?? 0)),
     side: ['name', 'number'].includes(key) ? 'back' : 'front',
   }
 }

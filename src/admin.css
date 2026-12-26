@@ -1,0 +1,456 @@
+/* KITFORGE Premium Admin Dashboard — black & neon-green (#c6ff00) theme */
+.kfa-shell {
+  display: grid;
+  grid-template-columns: 230px minmax(0, 1fr);
+  min-height: calc(100vh - 140px);
+  background: #0d100f;
+  color: #f1f4f2;
+}
+.kfa-nav {
+  background: #090b0a;
+  border-right: 1px solid #222926;
+  padding: 20px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.kfa-brand {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 6px 10px 18px;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+  color: #fff;
+}
+.kfa-brand img {
+  width: 28px;
+  height: 28px;
+}
+.kfa-nav button {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  min-height: 44px;
+  padding: 9px 12px;
+  border: 0;
+  border-radius: 9px;
+  background: transparent;
+  color: #b7c2bc;
+  text-align: left;
+  font-size: 0.94rem;
+  font-weight: 560;
+  cursor: pointer;
+  transition: background 0.14s, color 0.14s;
+}
+.kfa-nav button:hover {
+  background: #1a211e;
+  color: #fff;
+}
+.kfa-nav button.active {
+  background: #c6ff00;
+  color: #0b0f0c;
+  font-weight: 760;
+}
+.kfa-main {
+  padding: clamp(18px, 3vw, 34px);
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+  min-width: 0;
+}
+.kfa-head {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 10px;
+}
+.kfa-head h1 {
+  margin: 0;
+  font-size: clamp(1.6rem, 2.6vw, 2.2rem);
+  letter-spacing: -0.03em;
+}
+.kfa-role {
+  color: #9ba8a1;
+  font-size: 0.9rem;
+}
+.kfa-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  align-self: flex-start;
+  padding: 8px 14px;
+  border-radius: 8px;
+  background: #1c2d12;
+  color: #c6ff00;
+  border: 1px solid #3c5c18;
+  font-size: 0.9rem;
+}
+.kfa-kpis {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(170px, 1fr));
+  gap: 12px;
+}
+.kfa-kpi {
+  background: #141918;
+  border: 1px solid #242c29;
+  border-radius: 12px;
+  padding: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.kfa-kpi small {
+  color: #96a39c;
+  font-size: 0.84rem;
+}
+.kfa-kpi strong {
+  font-size: 1.55rem;
+  color: #c6ff00;
+  letter-spacing: -0.02em;
+}
+.kfa-card {
+  background: #141918;
+  border: 1px solid #242c29;
+  border-radius: 12px;
+  padding: 20px;
+  min-width: 0;
+}
+.kfa-card h2 {
+  margin: 0 0 14px;
+  font-size: 1.15rem;
+}
+.kfa-card input[type="search"],
+.kfa-card input[type="number"],
+.kfa-card input[type="text"],
+.kfa-card input[type="email"],
+.kfa-card select {
+  background: #0d1110;
+  color: #f1f4f2;
+  border: 1px solid #2f3a36;
+  border-radius: 8px;
+  padding: 8px 11px;
+  min-height: 44px;
+}
+.kfa-empty {
+  color: #96a39c;
+  margin: 0;
+}
+.kfa-table-wrap {
+  overflow-x: auto;
+}
+.kfa-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.92rem;
+}
+.kfa-table th,
+.kfa-table td {
+  padding: 10px 12px;
+  border-bottom: 1px solid #222a27;
+  text-align: left;
+  white-space: nowrap;
+}
+.kfa-table th {
+  color: #96a39c;
+  font-weight: 600;
+}
+.kfa-pill {
+  display: inline-block;
+  padding: 3px 9px;
+  border-radius: 99px;
+  font-size: 0.8rem;
+  background: #222b28;
+  color: #d8e2dc;
+}
+.kfa-link {
+  background: none;
+  border: 0;
+  color: #c6ff00;
+  padding: 0;
+  cursor: pointer;
+  font: inherit;
+  text-decoration: underline;
+}
+.kfa-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin-top: 12px;
+}
+.kfa-row {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 14px;
+  background: #0f1413;
+  border: 1px solid #222a27;
+  border-radius: 10px;
+}
+.kfa-row small {
+  display: block;
+  color: #95a19b;
+}
+.kfa-row form {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+}
+.kfa-row label {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 0.82rem;
+  color: #aeb8b3;
+}
+.kfa-orders-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 16px;
+}
+.kfa-drawer {
+  background: #0f1413;
+  border: 1px solid #c6ff00;
+  border-radius: 12px;
+  padding: 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.kfa-drawer-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+.kfa-drawer-head button {
+  background: none;
+  border: 1px solid #2f3a36;
+  color: #fff;
+  border-radius: 8px;
+  min-width: 44px;
+  min-height: 44px;
+  cursor: pointer;
+}
+.kfa-item {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 14px;
+  padding: 12px;
+  background: #141918;
+  border-radius: 9px;
+}
+.kfa-item > div {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.kfa-item img {
+  width: 92px;
+  height: 92px;
+  object-fit: cover;
+  border-radius: 8px;
+  background: #e2e5e8;
+}
+.kfa-swatches {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 6px;
+}
+.kfa-swatches span {
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  border: 1px solid rgba(255, 255, 255, 0.3);
+}
+.kfa-roster {
+  margin: 6px 0 0;
+  padding-left: 18px;
+  font-size: 0.85rem;
+  color: #c8d2cd;
+}
+.kfa-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(210px, 1fr));
+  gap: 12px;
+}
+.kfa-mini {
+  background: #0f1413;
+  border: 1px solid #222a27;
+  border-radius: 10px;
+  padding: 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.kfa-mini small {
+  color: #96a39c;
+}
+
+/* Team Poll Styles */
+.poll-create {
+  max-width: 780px;
+  margin-bottom: 32px;
+}
+.poll-pick-grid,
+.poll-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(230px, 1fr));
+  gap: 16px;
+}
+.poll-pick {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 10px;
+  border-radius: 10px;
+  border: 2px solid #2b3330;
+  background: #141918;
+  color: #f4f7f5;
+  cursor: pointer;
+}
+.poll-pick strong {
+  color: #f4f7f5;
+}
+.poll-pick.active {
+  border-color: #c6ff00;
+}
+.poll-pick img,
+.poll-swatch {
+  width: 100%;
+  aspect-ratio: 1;
+  object-fit: cover;
+  border-radius: 7px;
+  border: 2px solid transparent;
+}
+.poll-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+.poll-disclaimer {
+  color: #545b58;
+  font-size: 0.9rem;
+  margin: 10px 0 22px;
+}
+.poll-card {
+  position: relative;
+  border: 1px solid #2a3330;
+  border-radius: 14px;
+  background: #141918;
+  color: #f4f7f5;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+}
+.poll-card.winner {
+  border-color: #c6ff00;
+  box-shadow: 0 0 0 1px #c6ff00;
+}
+.poll-winner-badge {
+  position: absolute;
+  top: 10px;
+  left: 10px;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  background: #c6ff00;
+  color: #0b0f0c;
+  font-size: 0.78rem;
+  font-weight: 800;
+  padding: 4px 10px;
+  border-radius: 99px;
+}
+.poll-card img,
+.poll-preview-fallback {
+  width: 100%;
+  aspect-ratio: 1;
+  object-fit: cover;
+  background: #dfe2e7;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.poll-preview-fallback span {
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+}
+.poll-card-copy {
+  padding: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  color: #f4f7f5;
+}
+.poll-card-copy strong {
+  color: #ffffff;
+  font-size: 1.05rem;
+}
+.poll-card-copy small {
+  color: #aeb8b3;
+}
+.poll-bar {
+  height: 10px;
+  border-radius: 99px;
+  background: #28312e;
+  overflow: hidden;
+}
+.poll-bar > div {
+  height: 100%;
+  background: #c6ff00;
+  transition: width 0.35s ease;
+}
+.poll-stats {
+  display: flex;
+  justify-content: space-between;
+  font-size: 0.92rem;
+  color: #d7e0db;
+}
+.poll-stats strong {
+  color: #c6ff00;
+}
+.poll-card-btns {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 4px;
+}
+.poll-card-btns .button.outline {
+  color: #f4f7f5;
+  border-color: #53605b;
+  background: #1d2422;
+}
+.poll-card-btns .button.outline:hover {
+  border-color: #c6ff00;
+  color: #c6ff00;
+}
+.poll-card-btns .button.lime:disabled {
+  opacity: 0.6;
+}
+
+@media (max-width: 820px) {
+  .kfa-shell {
+    grid-template-columns: 1fr;
+  }
+  .kfa-nav {
+    flex-direction: row;
+    overflow-x: auto;
+    border-right: 0;
+    border-bottom: 1px solid #222926;
+    padding: 8px;
+  }
+  .kfa-brand {
+    display: none;
+  }
+  .kfa-nav button {
+    white-space: nowrap;
+    width: auto;
+  }
+}

@@ -1,7 +1,14 @@
+import './studio.css'
+import {raster} from './raster'
+import {Paint, Tile} from './StudioPaint'
+import {PhotoToJersey} from './PhotoToJersey.jsx'
+import {DesignSuggestions} from './DesignSuggestions.jsx'
+import {label as panelLabel} from './panelState'
+import {Users,Bookmark,Layers,Shield,LayoutGrid,Minus,Plus,Maximize2,Sparkles,Vote} from 'lucide-react'
 import { cameraForPanel, printablePanels, textFields, textPlacement } from './garmentPlacement'
 import {Placement} from './placement'
 import {looks,lookSettings,lowerBody} from './looks'
-import { PanelEditor, Colours, Construction } from './visualTools'
+import { Colours, Construction } from './visualTools'
 import { Component, useEffect, useReducer, useRef, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import {
@@ -31,12 +38,12 @@ const fields = [
 const tabs = [
   ['Designs', Shirt],
   ['Colours', Palette],
-  ['Gradient', Palette],
-  ['Patterns', Shirt],
-  ['Construction', Shirt],
-  ['Logos', ImagePlus],
+
+  ['Patterns', LayoutGrid],
+  ['Style', Layers],
+  ['Logos', Shield],
   ['Text', Type],
-  ['Saved', Save],
+  ['Team', Users],['Saved', Bookmark],
 ]
 function restoreConfiguration(config,product){
   const defaults=initialDesign(product)
@@ -58,8 +65,8 @@ function history(state, action) {
     }
   if (action.type === 'set')
     return {
-      past: [...state.past.slice(-24), state.present],
-      present: { ...state.present, ...action.value },
+      past: action.merge?state.past:[...state.past.slice(-24), state.present],
+      present: action.value.family?{order:state.present.order,...action.value}:{ ...state.present, ...action.value },
       future: [],
     }
   return state
@@ -90,7 +97,7 @@ function Roster({
   players,
   setPlayers,
   color,
-  setColor,
+  setColor, show,
 }) {
   return (
     <div className="stack">
@@ -139,6 +146,12 @@ function Roster({
           )
         return (
           <div className="roster" key={row.key}>
+            <strong>Player {i+1}</strong>
+            <label>Fit<select value={row.fit||fit} onChange={e=>update('fit',e.target.value)}>{product.fits.map(v=><option key={v}>{v}</option>)}</select></label>
+            {(!row.name||!row.number)&&<small>Check missing name or number.</small>}
+            {row.number&&players.some((p,j)=>i!==j&&p.number===row.number)&&<small>Number used twice</small>}
+            <button type="button" onClick={()=>show(i)}>Preview player</button>
+            <button type="button" disabled={players.length>=100} onClick={()=>setPlayers([...players,{...row,key:crypto.randomUUID()}])}>Duplicate player</button>
             <label>
               Player name
               <input
@@ -197,7 +210,7 @@ function Roster({
             ...players,
             {
               key: crypto.randomUUID(),
-              name: '',
+              fit,name: '',
               number: '',
               size,
               quantity: 1,
@@ -241,12 +254,13 @@ export default function Studio({
     return look?lookSettings(look):params.has('kit')?drafts()[p.id]||{}:{}
   }
   function switchProduct(id){
-    const all=drafts();all[product.id]=d
+    const all=drafts();all[product.id]=data.present
     if(!all[id]){const target=products.find(p=>p.id===id);all[id]={...initialDesign(target),...Object.fromEntries(['primary','secondary','accent','collar','cuff','sleeve','panel','frontInk','backInk','team','ink'].map(k=>[k,d[k]])),logos:d.logos.filter(x=>x.side==='front').map(x=>({...x,x:.27,y:.25,size:.16}))}}
     try{sessionStorage.setItem(draftsKey,JSON.stringify(all));navigate('/studio/'+id+'?kit=1')}catch{setMessage('This kit exceeds the available browser storage.')}
   }
+  const defaults={size:product.sizes.includes(params.get('size'))?params.get('size'):product.sizes.includes('M')?'M':product.sizes[0],fit:product.fits.includes(params.get('fit'))?params.get('fit'):product.fits[0],quantity:params.get('quantity')||1,color:product.colors.includes(chosenColor)?chosenColor:product.colors[0],players:[]}
   const [data, dispatch] = useReducer(history, product, (p) => ({
-    present: {...initialDesign({
+    present: {order:defaults,...initialDesign({
       ...p,
       colors: p.colors.includes(chosenColor)
         ? [chosenColor, ...p.colors.filter((c) => c !== chosenColor)]
@@ -256,27 +270,63 @@ export default function Studio({
     future: [],
   }))
   const [hover, setHover] = useState(null)
-  const [tab, setTab] = useState('Designs')
+  const [tab, setTab] = useState('Colours')
   const [activeText, setActiveText] = useState('name')
   const [title, setTitle] = useState(product.name)
   const [message, setMessage] = useState('')
   const [saved, setSaved] = useState([])
   const [view, setView] = useState({ name: 'Front' })
   const [step, setStep] = useState(false)
-  const [size, setSize] = useState('M')
-  const [fit, setFit] = useState(product.fits[0])
-  const [color, setColor] = useState(
-    product.colors.includes(chosenColor) ? chosenColor : product.colors[0],
-  )
-  const [quantity, setQuantity] = useState(1)
-  const [players, setPlayers] = useState([])
+  const [areas,setAreas]=useState(['front','back'])
+  const [selected,select]=useState('front')
+  const [expanded,expand]=useState(false)
+  const [row,previewRow]=useState(-1)
+  const [template,previewTemplate]=useState(null)
+  const [showPhoto,setShowPhoto]=useState(false)
+  const [showSuggest,setShowSuggest]=useState(false)
+  const group=useRef(null)
   const [busy, setBusy] = useState(false)
   const canvas = useRef(null)
   const fileRef = useRef(null)
   const loaded = useRef(false)
   const navigate = useNavigate()
-  const d = data.present
-  const set = (value) => dispatch({ type: 'set', value })
+  const {order,...d}=data.present
+  const {fit,size,quantity,color,players}=order
+  const set=value=>{
+    const el=document.activeElement
+    const input=el?.tagName==='INPUT'&&['text','range','number','color'].includes(el.type)
+    dispatch({type:'set',value,merge:input&&el===group.current})
+    group.current=input?el:null
+  }
+  const [setFit,setSize,setQuantity,setColor,setPlayers]=['fit','size','quantity','color','players'].map(k=>v=>set({order:{...order,[k]:v}}))
+  // Phase 04A: backend DesignConfig v2 supports all extended Studio fields.
+  const extended=false
+  const recovery=draftsKey+':recovery:'+product.id
+  useEffect(()=>{
+    if(params.get('winner')==='1'){
+      const winner=readStore('poll-winner',null)
+      if(winner&&winner.product===product.id){
+        dispatch({type:'set',value:{...restoreConfiguration(winner.config,product),order}})
+        setTitle(winner.title||product.name)
+        setMessage('Loaded poll winning design.')
+        try{localStorage.removeItem('kitforge:poll-winner')}catch{}
+        return
+      }
+    }
+    if(!designId&&!params.has('kit')&&!params.has('look')){
+      const last=readStore(recovery,null)
+      if(last&&confirm('Resume your last local edit for '+product.name+'? Cancel starts from the product selection.'))dispatch({type:'set',value:last})
+    }
+  },[recovery])
+  useEffect(()=>{
+    if(!data.past.length&&!data.future.length)return
+    const persist=()=>{try{writeStore(recovery,data.present)}catch(e){setMessage(e.message)}}
+    const timer=setTimeout(persist,400)
+    window.addEventListener('pagehide',persist)
+    return()=>{clearTimeout(timer);window.removeEventListener('pagehide',persist)}
+  },[data,recovery])
+  useEffect(()=>{if(message){const id=setTimeout(()=>setMessage(''),4400);return()=>clearTimeout(id)}},[message])
+
   const panels = printablePanels(product.family, d.cut)
   const textPoint = textPlacement(d, activeText)
   const availableColours = fields
@@ -325,7 +375,7 @@ export default function Studio({
     else
       api('/designs', {}, session)
         .then((list) => {
-          if (current) setSaved([...list, ...local])
+          if (current) setSaved([...readStore(draftsKey+':saved',[]),...list.map(x=>readStore(draftsKey+':'+x.id,x)), ...local])
         })
         .catch((e) => {
           if (current) {
@@ -344,7 +394,7 @@ export default function Studio({
     )
     if (!match) return
     loaded.current = true
-    dispatch({ type: 'set', value: restoreConfiguration(match.config,product) })
+    dispatch({ type: 'set', value: {...restoreConfiguration(match.config,product),order:match.order||order} })
     setTitle(match.title)
   }, [designId, saved, product.id])
   async function save(name = title) {
@@ -354,28 +404,32 @@ export default function Studio({
     }
     setBusy(true)
     try {
-      const body = { title: name.trim(), product: product.id, config: d }
-      const design = session
-        ? await api('/designs', { method: 'POST', body }, session)
-        : { ...body, id: crypto.randomUUID() }
-      if (!session) writeStore('designs', [design, ...readStore('designs', [])])
-      setSaved((items) => [design, ...items])
-      setMessage(`Saved “${design.title}”. ID ${design.id}`)
+      const versionedConfig = { ...d, schemaVersion: 2 }
+      const previewImg = orderPreview()
+      const body={title:name.trim(),product:product.id,config:versionedConfig,order,preview:previewImg}
+      const cloud=!!session
+      const design=cloud?{...body,...await api('/designs',{method:'POST',body:{title:body.title,product:body.product,config:versionedConfig,order:{...order,quantity:Number(order.quantity)||1},preview:previewImg}},session),config:versionedConfig,order}:{...body,id:crypto.randomUUID()}
+      if(cloud)writeStore(draftsKey+':'+design.id,design)
+      else writeStore('designs',[design,...readStore('designs',[])])
+      setSaved(items=>[design,...items])
+      setMessage('Saved '+design.title+(cloud?' to account.':' on this device.'))
     } catch (e) {
       setMessage(e.message)
     } finally {
       setBusy(false)
     }
   }
-  function upload(e) {
-    const file = e.target.files?.[0]
+  async function upload(e) {
+    let file = e.target.files?.[0]
+    if(d.logos.length>=5)return setMessage('Maximum five logos.')
+    if(file?.type==='image/svg+xml'){try{file=await raster(file)}catch{return setMessage('Use a simple SVG with paths or export as PNG.')}}
     if (!file) return
     e.target.value = ''
     if (
       !['image/png', 'image/jpeg', 'image/webp'].includes(file.type) ||
       file.size > 512000
     ) {
-      setMessage('Choose a PNG, JPEG or WebP file up to 500 KB.')
+      setMessage('Choose a SVG, PNG, JPEG or WebP file up to 500 KB.')
       return
     }
     const reader = new FileReader()
@@ -389,15 +443,15 @@ export default function Studio({
             ...d.logos,
             {
               src: reader.result,
-              side: 'front',
-              x: 0.67,
-              y: 0.28,
+              side: panels.includes(side)?side:'front',
+              x: side.includes('sleeve')?.5:.67,
+              y: side.includes('sleeve')?.5:.28,
               size: 0.2,
               rotation: 0,
             },
           ],
         })
-        setMessage('Logo added.')
+        setMessage(sample.naturalWidth<300?'Small artwork may look soft.':'Logo added.')
       }
       sample.src = reader.result
     }
@@ -431,136 +485,86 @@ export default function Studio({
     e.preventDefault()
     if (!valid) return
     try {
-      add({
+      const versionedConfig = { ...d, schemaVersion: 2 }
+      const fits=players.length?[...new Set(players.map(p=>p.fit||fit))]:[fit]
+      add(fits.map(fitValue=>{
+        const entries=players.filter(p=>(p.fit||fit)===fitValue)
+        return {
         preview:orderPreview(),
         product: product.id,
         size,
-        fit,
+        fit:fitValue,
         color,
-        quantity: total,
-        design: d,
-        players: players.map(({ name, number, size, quantity }) => ({
+        quantity: entries.length?entries.reduce((n,p)=>n+Number(p.quantity),0):total,
+        design: versionedConfig,
+        players: entries.map(({ name, number, size, quantity }) => ({
           name,
           number,
           size,
           quantity: Number(quantity),
         })),
-      })
+      }}))
       navigate('/cart')
     } catch (err) {
       setMessage(err.message)
     }
   }
-  return (
-    <main className="studio">
-      <div className="studio-title">
-        <Link to={`/product/${product.id}`}>← Product</Link>
-        <label>
-          Design name
-          <input
-            value={title}
-            maxLength="80"
-            onChange={(e) => setTitle(e.target.value)}
-          />
-        </label>
-        <select aria-label="Kit garment" value={product.id} onChange={e=>switchProduct(e.target.value)}>{products.filter(p=>p.sport===product.sport).map(p=><option key={p.id} value={p.id}>{p.name}</option>)}</select>
-        <div className="studio-actions">
-          <button
-            aria-label="Undo"
-            disabled={!data.past.length}
-            onClick={() => dispatch({ type: 'undo' })}
-          >
-            <Undo2 />
-          </button>
-          <button
-            aria-label="Redo"
-            disabled={!data.future.length}
-            onClick={() => dispatch({ type: 'redo' })}
-          >
-            <Redo2 />
-          </button>
-          <button
-            aria-label="Reset design"
-            onClick={() => set(initialDesign(product))}
-          >
-            <RotateCcw />
-          </button>
-          <button aria-label="Download preview" onClick={preview}>
-            <ArrowDownToLine />
-          </button>
-        </div>
-      </div>
-      <div className="studio-body">
-        <nav className="studio-tabs" aria-label="Customization tools">
-          {tabs.map(([name, Icon]) => (
-            <button
-              key={name}
-              className={tab === name && !step ? 'active' : ''}
-              onClick={() => {
-                setStep(false)
-                setHover(null)
-                setTab(name)
-              }}
-            >
-              <Icon size={20} />
-              {name}
-            </button>
-          ))}
-        </nav>
-        <div className="viewport">
-          <ViewerBoundary>
-            <GarmentViewport
-              {...{ product, config: hover?{...d,...hover}:d, view, canvasRef: canvas }}
-              onPlacement={step ? undefined : movePlacement}
-            />
-          </ViewerBoundary>
-          <button className="fullview" onClick={e=>{const el=e.currentTarget.parentElement;if(document.fullscreenElement)document.exitFullscreen();else el.requestFullscreen?.().catch(()=>setMessage('Fullscreen is unavailable.'))}}>Fullscreen</button>
-          <div className="camera">
-            {['Front', 'Back', 'Left', 'Right', 'Zoom in','Zoom out','Reset'].map((name) => (
-              <button
-                key={name}
-                className={view.name === name ? 'active' : ''}
-                onClick={() => setView({ name })}
-              >
-                {name}
-              </button>
-            ))}
-          </div>
-          <p>Drag artwork to move it · Drag elsewhere to rotate · Scroll or pinch to zoom</p>
-        </div>
-        <aside className="studio-panel">
-          <h2>{step ? 'Sizes & quantities' : tab}</h2>
-          {step ? (
-            <form id="roster-form" onSubmit={cart}>
-              <Roster
-                {...{
-                  product,
-                  fit,
-                  setFit,
-                  size,
-                  setSize,
-                  quantity,
-                  setQuantity,
-                  players,
-                  setPlayers,
-                  color,
-                  setColor,
-                }}
-              />
-            </form>
-          ) : (
-            <>
-              {tab==='Designs'&&<div className="template-grid">{looks.map(l=><button key={l.id} aria-pressed={d.front===l.pattern&&d.primary===l.colors[0]} onClick={()=>set(lookSettings(l))}><img src={'/art/looks/'+product.family+'-'+l.id+'.webp?fit=2'} alt=""/>{l.name}</button>)}</div>}
-              {['Patterns','Colours','Gradient'].includes(tab) && <PanelEditor {...{d,set,setView,product,panels}} mode={tab}/>}
+  const editing=!step&&['Colours','Patterns'].includes(tab)
+  const side=areas.includes(selected)?selected:'front'
+  function pick(k){select(k);if(!editing)setTab('Colours')}
+  const type=d.typeStyles?.[activeText]||{}
+  function format(patch){set({typeStyles:{...d.typeStyles,[activeText]:{...type,...patch}}})}
+  const roster={product,fit,setFit,size,setSize,quantity,setQuantity,players,setPlayers,color,setColor,show:i=>{previewRow(i);setView({name:'Back'})}}
+  return <main className="kfdesk" onBlur={()=>group.current=null} onPointerUp={()=>group.current=null} onKeyDown={e=>{
+    if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='z'&&!['INPUT','TEXTAREA'].includes(e.target.tagName)){e.preventDefault();dispatch({type:e.shiftKey?'redo':'undo'})}
+    if(!template&&(e.ctrlKey||e.metaKey)&&e.key==='s'){e.preventDefault();save()}
+  }}>
+    <header>
+      <Link className="brand" to="/" aria-label="KITFORGE home"><img src="/art/kf.svg" alt=""/><span>KITFORGE</span></Link>
+      <b>3D Designer</b>
+      <button aria-label="Undo" disabled={!data.past.length} onClick={()=>dispatch({type:'undo'})}><Undo2/></button>
+      <button aria-label="Redo" disabled={!data.future.length} onClick={()=>dispatch({type:'redo'})}><Redo2/></button>
+      <button className="kfsave" aria-label="Save design" disabled={busy||!!template} onClick={()=>save()}><Bookmark/><span>Save</span></button>
+      <button className="kfreview" onClick={()=>{previewTemplate(null);setStep(!step);setMessage('')}}>{step?'Edit':'Review kit'}<ArrowRight size={19}/></button>
+    </header>
+    <nav aria-label="Customization tools">{tabs.map(([name,Icon])=><button key={name} aria-pressed={!step&&name===tab} onClick={()=>{
+      if(tab===name&&!step)expand(!expanded);else expand(false)
+      previewTemplate(null);setStep(false);setHover(null);setTab(name);setMessage('')
+    }}><Icon size={26}/>{name}</button>)}</nav>
+    <div className="viewport">
+      <ViewerBoundary><GarmentViewport product={product} config={template&&!step&&tab==='Designs'?{...d,...lookSettings(template)}:hover?{...d,...hover}:tab==='Team'&&!step&&players[row]?{...d,name:players[row].name,number:players[row].number}:d} view={view} canvasRef={canvas} onPlacement={step||template?undefined:movePlacement} selection={editing?side:null} onSelect={k=>{previewTemplate(null);pick(k)}} onAreas={setAreas}/></ViewerBoundary>
+      <Link className="kfproduct" to={'/product/'+product.id}>{product.name}<small>{product.sport}</small></Link>
+      <button className="kfmax" aria-label="Fullscreen" onClick={e=>{const el=e.currentTarget.parentElement;if(document.fullscreenElement)document.exitFullscreen();else el.requestFullscreen?.().catch(()=>setMessage('Fullscreen is unavailable.'))}}><Maximize2/></button>
+      <div className="camera">{[['Front'],['Back'],['Reset',RotateCcw],['Zoom out',Minus],['Zoom in',Plus]].map(([name,Icon])=><button aria-label={name} key={name} aria-pressed={view.name===name} onClick={()=>setView({name})}>{Icon?<Icon size={20}/>:name}</button>)}</div>
+      <p>Drag to rotate &middot; Click a panel to edit</p>
+    </div>
+    <aside key={step?'Review':tab} className={expanded?'kfexpanded':''}>
+      <button className="kfhandle" onClick={()=>expand(!expanded)}>{expanded?'Collapse':'Expand'}</button>
+      <h2>{step?'Review kit':tab}</h2>
+      {step?<form id="roster-form" onSubmit={cart}>
+      <h3>{product.name}</h3><p>{fit} &middot; {size} &middot; {total} &middot; {money(product.price)}</p><strong>{d.name} {d.number}</strong>
+      <p>Subtotal &middot; {money(product.price*total)}</p>
+      {extended&&<p role="alert">Advanced styling is stored in this browser and the design file. Online orders cannot reproduce it yet.</p>}
+      <button className="kfreview" disabled={!valid}>Add to Cart <ArrowRight size={18}/></button>
+      <Roster {...roster}/></form>:<>
+      {editing&&<Paint {...{d,set,side,select,areas,setView,tab,product,setMessage}} onOpenPhoto={()=>setShowPhoto(true)} onOpenSuggest={()=>setShowSuggest(true)}/>}
+      {tab==='Team'&&<><p>{total} items &middot; {money(product.price*total)}</p><Roster {...roster}/></>}
+      {tab==='Style'&&<><label>Kit garment<select value={product.id} onChange={e=>switchProduct(e.target.value)}>{products.filter(p=>p.sport===product.sport).map(p=><option key={p.id} value={p.id}>{p.name}</option>)}</select></label><label>Fit<select value={fit} onChange={e=>setFit(e.target.value)}>{product.fits.map(x=><option key={x}>{x}</option>)}</select></label></>}
+              {tab==='Designs'&&<div className="kfcta-group"><button type="button" className="kfcta-photo" onClick={()=>setShowPhoto(true)}><ImagePlus size={18}/><span>Photo to Jersey</span><ArrowRight size={16}/></button><button type="button" className="kfcta-suggest" onClick={()=>setShowSuggest(true)}><Sparkles size={18}/><span>Design ideas</span><ArrowRight size={16}/></button></div>}
+              {tab==='Designs'&&template&&<div className="kfstack"><strong>Preview &middot; {template.name}</strong><small>Applying replaces panel styles and links. Text and artwork stay.</small><button className="kfreview" onClick={()=>{set({...lookSettings(template),links:{}});previewTemplate(null)}}>Apply design</button><button onClick={()=>previewTemplate(null)}>Cancel preview</button></div>}
+              {tab==='Designs'&&<div className="template-grid"><button onClick={()=>previewTemplate({name:'Blank',colors:[d.primary,d.secondary,d.accent],pattern:'Solid'})}>Blank jersey</button>{looks.map(l=><button key={l.id} aria-pressed={template?template.id===l.id:d.front===l.pattern&&d.primary===l.colors[0]} onClick={()=>previewTemplate(l)}>{l.hasImage?<img src={'/art/looks/'+product.family+'-'+l.id+'.webp?fit=2'} alt=""/>:<Tile side="front" d={{...d,...lookSettings(l)}} z={{base:l.colors[0],ink:l.colors[1],accent:l.colors[2],panel:l.colors[1],pattern:l.pattern,enabled:true,scale:1,angle:0,gradient:0,fade:'#151b22',direction:90}}/>}{l.name}</button>)}</div>}
               {tab==='Colours' && <details><summary>Global colours</summary><Colours {...{d,set,product}} fields={availableColours}/></details>}
-              {tab==='Construction'&&<Construction {...{d,set,product}}/>}
+              {tab==='Style'&&<Construction d={d} product={product} set={patch=>{
+        if(patch.cut==='tank'&&(d.logos.some(l=>l.side.includes('sleeve'))||Object.values(d.textPositions||{}).some(v=>v.side.includes('sleeve'))))return setMessage('Move sleeve prints before choosing a sleeveless style.')
+        set(patch)
+      }}/>}
               {tab === 'Text' && (
                 <div className="stack">
                   {textFields.map(([key, label, max]) => (
                     <label key={key}>
                       {label}
                       <input
-                        value={d[key]}
+                        value={d[key]||''}
                         maxLength={max}
                         onFocus={() => {
                           setActiveText(key)
@@ -587,7 +591,11 @@ export default function Studio({
                     step=".02"
                     onChange={(textSize) => set({ textSize })}
                   />
-                  <label>
+                  <details><summary>Typography &middot; {activeText}</summary>
+                  <label>Outline colour<input type="color" value={type.outline||'#000000'} onChange={e=>format({outline:e.target.value})}/></label>
+                  {[['weight','Outline thickness',0,6],['spacing','Letter spacing',0,10],['rotation','Rotation',-180,180]].map(([k,label,min,max])=><Slider key={k} {...{label,min,max}} step={1} value={type[k]||0} onChange={v=>format({[k]:v})}/>)}
+                  <select aria-label="Alignment" value={type.align||'center'} onChange={e=>format({align:e.target.value})}>{['left','center','right'].map(a=><option key={a}>{a}</option>)}</select>
+                  </details><label>
                     Position for
                     <select value={activeText} onChange={(event) => {
                       const key = event.target.value
@@ -600,7 +608,7 @@ export default function Studio({
                   <label>
                     Print panel
                     <select value={textPoint.side} onChange={event => adjustText({ side: event.target.value })}>
-                      {panels.map(side => <option key={side}>{side}</option>)}
+                      {panels.map(side => <option key={side} value={side}>{panelLabel(side)}</option>)}
                     </select>
                   </label>
                   <Slider label="Horizontal position" value={textPoint.x} min=".08" max=".92" step=".01" onChange={x => adjustText({ x })} />
@@ -613,17 +621,18 @@ export default function Studio({
                     ref={fileRef}
                     hidden
                     type="file"
-                    accept="image/png,image/jpeg,image/webp"
+                    accept="image/png,image/jpeg,image/webp,image/svg+xml"
                     onChange={upload}
                   />
                   <button
                     className="button outline"
                     disabled={d.logos.length >= 5}
+                    onDragOver={e=>e.preventDefault()} onDrop={e=>{e.preventDefault();upload({target:{files:e.dataTransfer.files}})}}
                     onClick={() => fileRef.current.click()}
                   >
-                    Upload logo
+                    Upload logo or drop here
                   </button>
-                  <small>PNG, JPEG or WebP · 500 KB each · up to five</small>
+                  <small>SVG, PNG, JPEG or WebP · 500 KB each · up to five</small>
                   {d.logos.map((logo, i) => {
                     const update = (key, value) =>
                       set({
@@ -638,10 +647,14 @@ export default function Studio({
                           src={logo.src}
                           alt={`Logo ${i + 1}`}
                         />
+                        <div className="kfgrid">
+                        <button disabled={d.logos.length>=5} onClick={()=>set({logos:[...d.logos,{...logo,y:Math.min(.9,logo.y+.08)}]})}>Duplicate</button>
+                        {[-1,1].map(n=><button key={n} disabled={!d.logos[i+n]} onClick={()=>{const logos=d.logos.slice();logos.splice(i,1);logos.splice(i+n,0,logo);set({logos})}}>{n<0?'Send backward':'Bring forward'}</button>)}</div>
+                        {Math.min(logo.x,1-logo.x,logo.y,1-logo.y)<logo.size/2&&<small>Artwork may cross the panel edge.</small>}
                         <Placement {...{logo,product}} preview={point=>setHover(point?{logos:d.logos.map((l,j)=>j===i?{...l,...point}:l)}:null)} commit={point=>set({logos:d.logos.map((l,j)=>j===i?{...l,...point}:l)})}/>
                         <div className="v2-grid">{[
                           ...(product.family === 'skirt' ? [['Left front','front',.3,.42],['Right front','front',.7,.42],['Back','back',.5,.42]] : lowerBody(product.family)?[['Left thigh','front',.25,.30],['Right thigh','front',.75,.30],['Back pocket','back',.28,.23]]:[['Left chest','front',.68,.3],['Right chest','front',.32,.3],['Centre chest','front',.5,.38],['Upper back','back',.5,.25],['Lower back','back',.5,.73]]),
-                          ...(panels.includes('left sleeve')?[['Left sleeve','left sleeve',.5,.5],['Right sleeve','right sleeve',.5,.5]]:[])
+                          ...(panels.includes('left sleeve')?[['Right sleeve','left sleeve',.5,.5],['Left sleeve','right sleeve',.5,.5]]:[])
                         ].map(([name,side,x,y])=><button key={name} onClick={()=>{set({logos:d.logos.map((l,j)=>j===i?{...l,side,x,y}:l)});setView({name:{front:'Front',back:'Back','left sleeve':'Left','right sleeve':'Right'}[side]})}}><svg viewBox="0 0 84 45" aria-hidden="true"><path fill="#78857b" d="M25 3L6 12 2 23 15 29 24 21 22 42H62L60 21 69 29 82 23 78 12 59 3Q42 13 25 3Z"/><circle cx={side.includes('sleeve')?(side==='left sleeve'?13:72):22+x*40} cy={7+y*34} r="4" fill="#c6ff00"/></svg>{name}</button>)}</div>
                         <label>
                           Placement
@@ -656,7 +669,7 @@ export default function Studio({
                             }}
                           >
                             {panels.map((side) => (
-                              <option key={side}>{side}</option>
+                              <option key={side} value={side}>{panelLabel(side)}</option>
                             ))}
                           </select>
                         </label>
@@ -688,15 +701,19 @@ export default function Studio({
               )}
               {tab === 'Saved' && (
                 <div className="stack">
+                  <label>Design name<input value={title} maxLength={80} onChange={e=>setTitle(e.target.value)}/></label>
+                  <button onClick={preview}>Download preview</button>
+                  <Link className="kfcopy" style={{display:'inline-flex',alignItems:'center',justifyContent:'center',gap:8,minHeight:44,border:'1px solid #171b19',borderRadius:9,textDecoration:'none',color:'#171b19',fontWeight:650}} to="/polls"><Vote size={17}/> Team polls</Link>
+                  <button onClick={()=>{if(confirm('Reset this design?'))set(initialDesign(product))}}>Reset design</button>
                   <button
                     className="button outline"
                     disabled={busy}
                     onClick={() => save(`${title.slice(0, 74)} copy`)}
                   >
-                    Duplicate current design
+                    Save as new design
                   </button>
                   <button className="button outline" onClick={()=>{
-                    const file=new File([JSON.stringify({title,product:product.id,config:d})], 'kitforge-design.json', {type:'application/json'})
+                    const file=new File([JSON.stringify({title,product:product.id,config:{...d,schemaVersion:2},order})], 'kitforge-design.json', {type:'application/json'})
                     if(navigator.canShare?.({files:[file]})){
                       navigator.share({files:[file]}).catch(error=>{if(error.name!=='AbortError')setMessage(error.message)})
                       return
@@ -713,7 +730,9 @@ export default function Studio({
                       if(file.size>4000000)throw Error('Design file is too large.')
                       const design=JSON.parse(await file.text())
                       if(design.product!==product.id || !design.config || !Array.isArray(design.config.logos))throw Error('Open this file in its original product.')
-                      set(restoreConfiguration(design.config,product))
+                      if(design.config.family&&design.config.family!==product.family||design.config.logos.some(l=>!/^data:image\/(png|webp|jpeg);base64,/.test(l.src))||design.config.logos.length>5)throw Error('Incompatible design or artwork.')
+                      if(design.order&&(!product.fits.includes(design.order.fit)||!product.sizes.includes(design.order.size)||!Array.isArray(design.order.players)))throw Error('Incompatible order.')
+                      set({...restoreConfiguration(design.config,product),order:design.order||order})
                       if(typeof design.title==='string')setTitle(design.title.slice(0,80))
                     }catch(error){setMessage(error.message)}
                   }}/></label>
@@ -724,7 +743,7 @@ export default function Studio({
                         key={x.id}
                         className="button outline"
                         onClick={() => {
-                          set(restoreConfiguration(x.config,product))
+                          set({...restoreConfiguration(x.config,product),order:x.order||order})
                           setTitle(x.title)
                           setMessage(`Loaded “${x.title}”.`)
                         }}
@@ -737,49 +756,11 @@ export default function Studio({
                   )}
                 </div>
               )}
-            </>
-          )}
-          <p className="notice" role="status">
-            {message}
-          </p>
-        </aside>
-      </div>
-      <div className="studio-footer">
-        <span>
-          <small>{step ? 'Order subtotal' : 'Per item'}</small>
-          <strong>{money(product.price * (step ? total : 1))}</strong>
-        </span>
-        <button
-          className="button outline"
-          disabled={busy}
-          onClick={() => save()}
-        >
-          <Save size={17} /> Save Design
-        </button>
-        {step ? (
-          <button
-            key="cart"
-            type="submit"
-            form="roster-form"
-            className="button lime"
-            disabled={!valid}
-          >
-            Add to Cart <ArrowRight size={17} />
-          </button>
-        ) : (
-          <button
-            key="continue"
-            type="button"
-            className="button lime"
-            onClick={() => {
-              setStep(true)
-              setMessage('')
-            }}
-          >
-            Continue <ArrowRight size={17} />
-          </button>
-        )}
-      </div>
-    </main>
-  )
+
+      </>}
+    </aside>
+    {showPhoto&&<PhotoToJersey product={product} currentConfig={d} session={session} onClose={()=>setShowPhoto(false)} onApply={next=>{set(next);setShowPhoto(false);setTab('Colours');setMessage('Reconstructed design applied. Use Undo to revert.')}}/>}
+    {showSuggest&&<DesignSuggestions product={product} currentConfig={d} onClose={()=>setShowSuggest(false)} onApply={next=>{set(next);setShowSuggest(false);setTab('Colours');setMessage('Suggested design applied. Use Undo to revert.')}}/>}
+    {message&&<button role="status" className="kfnotice" onClick={()=>setMessage('')}>{message} &times;</button>}
+  </main>
 }

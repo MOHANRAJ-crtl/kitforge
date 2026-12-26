@@ -640,7 +640,7 @@ export function Product({ p, products, wishlist, toggle, add }) {
             <div className="actions">
               <Link
                 className="button lime"
-                to={`/studio/${p.id}?color=${encodeURIComponent(color)}`}
+                to={`/studio/${p.id}?${new URLSearchParams({color,fit,size,quantity})}`}
               >
                 Customize Now <ArrowUpRight size={18} />
               </Link>

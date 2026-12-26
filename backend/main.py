@@ -279,73 +279,142 @@ def validate_art(value):
     return value
 
 
+PrintPanel = Literal["front", "back", "left sleeve", "right sleeve", "bottom front", "bottom back"]
+ZoneKey = Literal[
+    "front", "back", "left sleeve", "right sleeve",
+    "bottom front", "bottom back",
+    "collar", "cuff", "hem", "drawcord",
+    "left shoulder", "right shoulder", "left side", "right side",
+]
+TextKey = Literal["team", "custom", "sponsor", "name", "number"]
+
+
 class TextPosition(BaseModel):
     x: float = Field(ge=.08, le=.92)
     y: float = Field(ge=.10, le=.90)
     side: PrintPanel
 
 
+class TypeStyle(BaseModel):
+    outline: str = Field(default="#000000", pattern=r"^#[a-fA-F0-9]{6}$")
+    weight: float = Field(default=0, ge=0, le=6)
+    spacing: float = Field(default=0, ge=0, le=10)
+    rotation: float = Field(default=0, ge=-180, le=180)
+    align: Literal["left", "center", "right"] = "center"
+
+
 class DesignZone(BaseModel):
     base: str = Field(pattern=r"^#[a-fA-F0-9]{6}$")
     ink: str = Field(pattern=r"^#[a-fA-F0-9]{6}$")
+    accent: str | None = Field(default=None, pattern=r"^#[a-fA-F0-9]{6}$")
+    panel: str | None = Field(default=None, pattern=r"^#[a-fA-F0-9]{6}$")
     fade: str = Field(default="#151b22", pattern=r"^#[a-fA-F0-9]{6}$")
     pattern: str = Field(max_length=80)
     enabled: bool = True
     scale: float = Field(default=1, ge=.25, le=3)
     angle: float = Field(default=0, ge=-180, le=180)
+    offsetX: float = Field(default=0, ge=-0.5, le=0.5)
+    offsetY: float = Field(default=0, ge=-0.5, le=0.5)
+    flipX: bool = False
+    flipY: bool = False
+    opacity: float = Field(default=1, ge=0, le=1)
     gradient: float = Field(default=0, ge=0, le=1)
     direction: float = Field(default=90, ge=0, le=360)
 
 
 class DesignConfig(BaseModel):
-    zones: dict[Literal["front", "back", "left sleeve", "right sleeve", "collar", "cuff", "hem", "drawcord"], DesignZone] = Field(default_factory=dict)
+    schemaVersion: int = Field(default=2, ge=1, le=5)
+    zones: dict[ZoneKey, DesignZone] = Field(default_factory=dict)
+    links: dict[str, bool] = Field(default_factory=dict)
+    textPositions: dict[TextKey, TextPosition] = Field(default_factory=dict)
+    typeStyles: dict[TextKey, TypeStyle] = Field(default_factory=dict)
 
-    textPositions: dict[Literal["team", "custom", "name", "number"], TextPosition] = Field(default_factory=dict)
-
-    gradientStrength: float = Field(default=0,ge=0,le=1)
+    gradientStrength: float = Field(default=0, ge=0, le=1)
     gradientReverse: bool = False
-    gradientColor: str = Field(default="#151b22",pattern=r"^#[a-fA-F0-9]{6}$")
+    gradientColor: str = Field(default="#151b22", pattern=r"^#[a-fA-F0-9]{6}$")
     family: Literal["jersey","polo","sleeveless","long","shorts","skirt","trousers","hoodie","kit","cricket-kit","tracksuit","football","vneck","cycling","singlet"] | None = None
     neck: Literal["crew","v","polo","mandarin"] | None = None
     cut: Literal["short","long","tank"] | None = None
-    cuff: str | None = Field(default=None,pattern=r"^#[a-fA-F0-9]{6}$")
-    drawcord: str | None = Field(default=None,pattern=r"^#[a-fA-F0-9]{6}$")
-    frontInk: str | None = Field(default=None,pattern=r"^#[a-fA-F0-9]{6}$")
-    backInk: str | None = Field(default=None,pattern=r"^#[a-fA-F0-9]{6}$")
+    cuff: str | None = Field(default=None, pattern=r"^#[a-fA-F0-9]{6}$")
+    drawcord: str | None = Field(default=None, pattern=r"^#[a-fA-F0-9]{6}$")
+    frontInk: str | None = Field(default=None, pattern=r"^#[a-fA-F0-9]{6}$")
+    backInk: str | None = Field(default=None, pattern=r"^#[a-fA-F0-9]{6}$")
     primary: str = Field(pattern=r"^#[\da-fA-F]{6}$")
     secondary: str = Field(pattern=r"^#[\da-fA-F]{6}$")
     accent: str = Field(pattern=r"^#[\da-fA-F]{6}$")
     collar: str = Field(pattern=r"^#[\da-fA-F]{6}$")
     sleeve: str = Field(pattern=r"^#[\da-fA-F]{6}$")
     panel: str = Field(pattern=r"^#[\da-fA-F]{6}$")
-    ink: str = Field(pattern=r"^#[\da-fA-F]{6}$")
-    front: str = Field(max_length=40)
-    back: str = Field(max_length=40)
+    ink: str = Field(default="#ffffff", pattern=r"^#[\da-fA-F]{6}$")
+    front: str = Field(max_length=80)
+    back: str = Field(max_length=80)
     name: str = Field(default="", max_length=32)
     number: str = Field(default="", max_length=6)
     team: str = Field(default="", max_length=36)
     custom: str = Field(default="", max_length=36)
-    font: Literal["Arial", "Georgia", "Impact", "Verdana"]
-    textSize: float = Field(ge=0.4, le=1.5)
-    frontTile: str = Field(default="",max_length=250000)
-    backTile: str = Field(default="",max_length=250000)
+    sponsor: str = Field(default="", max_length=36)
+    noMark: bool = False
+    meta: dict[str, str] = Field(default_factory=dict)
+    font: Literal["Arial", "Georgia", "Impact", "Verdana"] = "Arial"
+    textSize: float = Field(default=1.0, ge=0.4, le=1.5)
+    frontTile: str = Field(default="", max_length=250000)
+    backTile: str = Field(default="", max_length=250000)
 
-    @field_validator("frontTile","backTile")
+    @field_validator("frontTile", "backTile")
     @classmethod
-    def safe_tile(cls,value):
+    def safe_tile(cls, value):
         return validate_art(value)
 
+    @field_validator("links")
+    @classmethod
+    def safe_links(cls, value):
+        if len(value) > 20:
+            raise ValueError("Too many panel link entries")
+        allowed = {
+            "front", "back", "left sleeve", "right sleeve",
+            "bottom front", "bottom back", "collar", "cuff", "hem", "drawcord",
+            "left shoulder", "right shoulder", "left side", "right side",
+            "left cuff", "right cuff",
+        }
+        return {k: bool(v) for k, v in value.items() if k in allowed}
+
+    @field_validator("meta")
+    @classmethod
+    def safe_meta(cls, value):
+        if len(value) > 12:
+            raise ValueError("Too many metadata fields")
+        return {str(k)[:32]: str(v)[:160] for k, v in value.items()}
+
     textX: float = Field(default=0.5, ge=0.15, le=0.85)
-    textY: float = Field(ge=0.2, le=0.75)
-    collarStyle: Literal["Classic", "Contrast", "Minimal"]
-    sleeveStyle: Literal["Standard", "Contrast cuff"]
-    logos: list[Logo] = Field(max_length=5)
+    textY: float = Field(default=0.38, ge=0.2, le=0.75)
+    collarStyle: Literal["Classic", "Contrast", "Minimal"] = "Classic"
+    sleeveStyle: Literal["Standard", "Contrast cuff"] = "Standard"
+    logos: list[Logo] = Field(default_factory=list, max_length=5)
+
+
+class SavedPlayer(BaseModel):
+    key: str = Field(default="", max_length=64)
+    fit: str = Field(default="", max_length=20)
+    name: str = Field(default="", max_length=32)
+    number: str = Field(default="", max_length=6)
+    size: str = Field(default="M", max_length=8)
+    quantity: int = Field(default=1, ge=1, le=200)
+
+
+class OrderOptions(BaseModel):
+    fit: str = Field(default="", max_length=20)
+    size: str = Field(default="M", max_length=8)
+    quantity: int = Field(default=1, ge=1, le=200)
+    color: str = Field(default="", max_length=12)
+    players: list[SavedPlayer] = Field(default_factory=list, max_length=100)
 
 
 class Design(BaseModel):
     title: str = Field(min_length=1, max_length=80)
     product: str = Field(max_length=80)
     config: DesignConfig
+    order: OrderOptions | None = None
+    preview: str | None = Field(default=None, max_length=420000, pattern=r"^data:image/webp;base64,[A-Za-z0-9+/=]+$")
 
 
 @app.get("/api/designs")
@@ -360,9 +429,45 @@ def save_design(body: Design, authorization: str | None = Header(default=None)):
     if body.product not in {p["id"] for p in products(True)}:
         raise HTTPException(404, "Product not found")
     key = uuid4().hex
-    design = {**body.model_dump(), "id": key, "owner": email, "created": now()}
+    design = {**body.model_dump(), "id": key, "owner": email, "created": now(), "updated": now()}
     write("designs", key, design, create=True)
     return design
+
+
+@app.get("/api/designs/{key}")
+def get_design(key: str, authorization: str | None = Header(default=None)):
+    user = require(authorization)
+    design = records("designs", key)
+    if not design or (design["owner"] != user["email"] and user["role"] != "admin"):
+        raise HTTPException(404, "Design not found")
+    return design
+
+
+@app.put("/api/designs/{key}")
+def update_design(key: str, body: Design, authorization: str | None = Header(default=None)):
+    email = require(authorization)["email"]
+    existing = records("designs", key)
+    if not existing or existing["owner"] != email:
+        raise HTTPException(404, "Design not found")
+    if body.product not in {p["id"] for p in products(True)}:
+        raise HTTPException(404, "Product not found")
+    design = {**existing, **body.model_dump(), "id": key, "owner": email, "updated": now()}
+    write("designs", key, design)
+    return design
+
+
+@app.delete("/api/designs/{key}")
+def delete_design(key: str, authorization: str | None = Header(default=None)):
+    user = require(authorization)
+    existing = records("designs", key)
+    if not existing or (existing["owner"] != user["email"] and user["role"] != "admin"):
+        raise HTTPException(404, "Design not found")
+    if mongo is not None:
+        mongo["designs"].delete_one({"_id": key})
+    else:
+        with closing(sqlite3.connect(DB)) as db, db:
+            db.execute("DELETE FROM records WHERE bucket=? AND id=?", ("designs", key))
+    return {"ok": True}
 
 
 class Player(BaseModel):
@@ -628,14 +733,196 @@ def quote(body: Quote):
     return {"id": key}
 
 
+def delete_record(bucket, key):
+    if mongo is not None:
+        mongo[bucket].delete_one({"_id": key})
+    else:
+        with closing(sqlite3.connect(DB)) as db, db:
+            db.execute("DELETE FROM records WHERE bucket=? AND id=?", (bucket, key))
+
+
+@app.get("/api/health")
+def health():
+    return {"ok": True, "mode": "razorpay" if RAZORPAY_KEY else "demo", "schemaVersion": 2}
+
+
+# ─── Team Poll (Phase 03F) ─────────────────────────────────────────
+class PollOption(BaseModel):
+    id: str = Field(min_length=1, max_length=64)
+    title: str = Field(min_length=1, max_length=80)
+    product: str = Field(max_length=80)
+    config: DesignConfig
+    preview: str | None = Field(default=None, max_length=420000, pattern=r"^data:image/webp;base64,[A-Za-z0-9+/=]+$")
+
+
+class PollCreate(BaseModel):
+    title: str = Field(min_length=2, max_length=90)
+    description: str = Field(default="", max_length=320)
+    closesAt: str | None = Field(default=None, max_length=40)
+    options: list[PollOption] = Field(min_length=2, max_length=8)
+
+
+class VotePayload(BaseModel):
+    optionId: str = Field(min_length=1, max_length=64)
+    voterToken: str = Field(min_length=8, max_length=96)
+
+
+def poll_public(poll):
+    votes = poll.get("votes", {})
+    counts = {opt["id"]: 0 for opt in poll["options"]}
+    for chosen in votes.values():
+        if chosen in counts:
+            counts[chosen] += 1
+    total = sum(counts.values())
+    closed = bool(poll.get("closed"))
+    if not closed and poll.get("closesAt"):
+        try:
+            closed = datetime.fromisoformat(poll["closesAt"].replace("Z", "+00:00")) <= datetime.now(timezone.utc)
+        except ValueError:
+            pass
+    top = max(counts.values()) if total else 0
+    winners = [oid for oid, c in counts.items() if c == top and top > 0]
+    return {
+        "id": poll["id"],
+        "title": poll["title"],
+        "description": poll.get("description", ""),
+        "ownerName": poll.get("ownerName", "Team organizer"),
+        "created": poll["created"],
+        "closesAt": poll.get("closesAt"),
+        "closed": closed,
+        "options": [
+            {**opt, "votes": counts[opt["id"]], "percent": round((counts[opt["id"]] / total) * 100) if total else 0}
+            for opt in poll["options"]
+        ],
+        "totalVotes": total,
+        "winners": winners,
+        "votingType": "anonymous-token",
+    }
+
+
+@app.get("/api/polls")
+def list_my_polls(authorization: str | None = Header(default=None)):
+    email = require(authorization)["email"]
+    return [poll_public(p) for p in records("polls") if p["owner"] == email]
+
+
+@app.post("/api/polls", status_code=201)
+def create_poll(body: PollCreate, authorization: str | None = Header(default=None)):
+    user = require(authorization)
+    valid_products = {p["id"] for p in products(True)}
+    if any(opt.product not in valid_products for opt in body.options):
+        raise HTTPException(404, "One or more poll option products were not found")
+    if len({opt.id for opt in body.options}) != len(body.options):
+        raise HTTPException(422, "Poll options must have unique IDs")
+    key = uuid4().hex[:16]
+    poll = {
+        "id": key,
+        "owner": user["email"],
+        "ownerName": user["name"],
+        "title": body.title.strip(),
+        "description": body.description.strip(),
+        "closesAt": body.closesAt or None,
+        "closed": False,
+        "created": now(),
+        "options": [opt.model_dump() for opt in body.options],
+        "votes": {},
+    }
+    write("polls", key, poll, create=True)
+    return poll_public(poll)
+
+
+@app.get("/api/polls/{key}")
+def get_poll(key: str):
+    poll = records("polls", key)
+    if not poll:
+        raise HTTPException(404, "Poll not found")
+    return poll_public(poll)
+
+
+@app.post("/api/polls/{key}/vote")
+def vote_poll(key: str, body: VotePayload):
+    poll = records("polls", key)
+    if not poll:
+        raise HTTPException(404, "Poll not found")
+    pub = poll_public(poll)
+    if pub["closed"]:
+        raise HTTPException(409, "This poll is closed")
+    if body.optionId not in {opt["id"] for opt in poll["options"]}:
+        raise HTTPException(422, "Invalid poll option")
+    voter_hash = hashlib.sha256(f"{key}:{body.voterToken}".encode()).hexdigest()
+    votes = dict(poll.get("votes", {}))
+    if voter_hash in votes:
+        raise HTTPException(409, "You have already voted in this poll")
+    votes[voter_hash] = body.optionId
+    poll["votes"] = votes
+    write("polls", key, poll)
+    return poll_public(poll)
+
+
+@app.post("/api/polls/{key}/close")
+def close_poll(key: str, authorization: str | None = Header(default=None)):
+    user = require(authorization)
+    poll = records("polls", key)
+    if not poll or (poll["owner"] != user["email"] and user["role"] != "admin"):
+        raise HTTPException(404, "Poll not found")
+    poll["closed"] = True
+    write("polls", key, poll)
+    return poll_public(poll)
+
+
+@app.delete("/api/polls/{key}")
+def remove_poll(key: str, authorization: str | None = Header(default=None)):
+    user = require(authorization)
+    poll = records("polls", key)
+    if not poll or (poll["owner"] != user["email"] and user["role"] != "admin"):
+        raise HTTPException(404, "Poll not found")
+    delete_record("polls", key)
+    return {"ok": True}
+
+
+# ─── Photo-to-Jersey Audit Log (Metadata only, never stores customer photos) ─
+class PhotoRequestLog(BaseModel):
+    product: str = Field(max_length=80)
+    confidence: float = Field(ge=0, le=1)
+    detectedPattern: str = Field(max_length=80)
+    hasBackPhoto: bool = False
+    palette: list[str] = Field(default_factory=list, max_length=6)
+
+
+@app.post("/api/photo-requests", status_code=201)
+def log_photo_request(body: PhotoRequestLog, authorization: str | None = Header(default=None)):
+    email = require(authorization)["email"] if authorization else "guest"
+    key = uuid4().hex[:16]
+    entry = {**body.model_dump(), "id": key, "owner": email, "created": now()}
+    write("photo_requests", key, entry, create=True)
+    return {"id": key}
+
+
+# ─── Admin Dashboard API (Phase 05) ────────────────────────────────
 @app.get("/api/admin")
 def admin_get(authorization: str | None = Header(default=None)):
     require(authorization, True)
+    users = [
+        {k: u[k] for k in ("email", "name", "role")}
+        for u in records("users")
+    ]
     return {
         "products": products(True),
+        "sports": SPORTS,
         "orders": records("orders"),
         "quotes": records("quotes"),
         "patterns": records("pattern_art"),
+        "customers": users,
+        "designs": records("designs"),
+        "polls": [poll_public(p) for p in records("polls")],
+        "photoRequests": records("photo_requests"),
+        "settings": records("settings", "store") or {
+            "storeName": "KITFORGE",
+            "paymentMode": "razorpay" if RAZORPAY_KEY else "demo",
+            "demoFallback": False,
+            "freeShippingThreshold": 1999,
+            "flatShippingFee": 99,
+        },
     }
 
 
@@ -644,6 +931,7 @@ class ProductUpdate(BaseModel):
     palette: Literal["charcoal","blue","red","purple"] | None = None
     price: int = Field(ge=1, le=1000000)
     available: bool
+    stock: int | None = Field(default=None, ge=0, le=100000)
 
 
 @app.patch("/api/admin/products/{key}")
@@ -654,13 +942,28 @@ def admin_product(
     if key not in {p["id"] for p in PRODUCTS}:
         raise HTTPException(404, "Product not found")
     from seed import PALETTES
-    current = records("products",key) or {"id":key}
+    current = records("products", key) or {"id": key}
     changes = body.model_dump(exclude_none=True)
-    palette = changes.pop("palette",None)
+    palette = changes.pop("palette", None)
     if palette:
-        changes["colors"] = PALETTES[["charcoal","blue","red","purple"].index(palette)]
+        changes["colors"] = PALETTES[["charcoal", "blue", "red", "purple"].index(palette)]
     write("products", key, {**current, **changes})
     return {"ok": True}
+
+
+class StoreSettingsUpdate(BaseModel):
+    storeName: str = Field(default="KITFORGE", min_length=2, max_length=60)
+    announcement: str = Field(default="", max_length=160)
+    supportEmail: str = Field(default="", max_length=120)
+
+
+@app.patch("/api/admin/settings")
+def admin_settings(body: StoreSettingsUpdate, authorization: str | None = Header(default=None)):
+    require(authorization, True)
+    current = records("settings", "store") or {}
+    updated = {**current, **body.model_dump(), "updated": now()}
+    write("settings", "store", updated)
+    return updated
 
 
 class StatusUpdate(BaseModel):
@@ -689,16 +992,17 @@ def order_carrier(key: str, authorization: str | None = Header(default=None)):
         raise HTTPException(404, "Shiprocket tracking is not available")
     return shiprocket_status(awb)
 
-class PatternArt(BaseModel):
-    name: str = Field(min_length=2,max_length=35)
-    category: Literal["Minimal","Classic","Modern","Geometric","Dynamic","Gradient","Performance"]
-    family: str = Field(default="",max_length=30)
-    tile: str = Field(min_length=1,max_length=250000)
-    thumbnail: str = Field(default="",max_length=250000)
 
-    @field_validator("tile","thumbnail")
+class PatternArt(BaseModel):
+    name: str = Field(min_length=2, max_length=35)
+    category: Literal["Minimal", "Classic", "Modern", "Geometric", "Dynamic", "Gradient", "Performance", "Sport Pro"]
+    family: str = Field(default="", max_length=30)
+    tile: str = Field(min_length=1, max_length=250000)
+    thumbnail: str = Field(default="", max_length=250000)
+
+    @field_validator("tile", "thumbnail")
     @classmethod
-    def image(cls,value):
+    def image(cls, value):
         return validate_art(value)
 
 
@@ -708,7 +1012,14 @@ def pattern_art():
 
 
 @app.post("/api/admin/patterns")
-def publish_pattern(body:PatternArt, authorization: str | None=Header(default=None)):
-    require(authorization,True)
-    write("pattern_art",body.name,body.model_dump())
-    return {"ok":True}
+def publish_pattern(body: PatternArt, authorization: str | None = Header(default=None)):
+    require(authorization, True)
+    write("pattern_art", body.name, body.model_dump())
+    return {"ok": True}
+
+
+@app.delete("/api/admin/patterns/{name}")
+def remove_pattern(name: str, authorization: str | None = Header(default=None)):
+    require(authorization, True)
+    delete_record("pattern_art", name)
+    return {"ok": True}
