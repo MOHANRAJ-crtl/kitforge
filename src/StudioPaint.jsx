@@ -1,3 +1,4 @@
+import {t} from './language'
 import { useState, useEffect, useRef } from 'react'
 import { Copy, Link2, RotateCcw, Check, Pipette, Heart, Search, ImagePlus, Sparkles, ArrowRight } from 'lucide-react'
 import { styleOf, opposite, label, parts, change, applyStyle, linkPair } from './panelState'
@@ -118,7 +119,7 @@ export function Paint({ d, set, side, select, areas, setView, tab, product, setM
   function range(key, name, min, max, step = 1) {
     return (
       <label>
-        {name} &middot; {z[key]}
+        {t(name)} &middot; {z[key]}
         <input type="range" {...{ min, max, step }} value={z[key]} onChange={e => update({ [key]: +e.target.value })} />
       </label>
     )
@@ -127,7 +128,7 @@ export function Paint({ d, set, side, select, areas, setView, tab, product, setM
   function colour(k, name) {
     return (
       <label className="kfrow">
-        {name}
+        {t(name)}
         <input type="color" value={z[k]} onChange={e => update({ [k]: e.target.value })} />
       </label>
     )
@@ -146,7 +147,7 @@ export function Paint({ d, set, side, select, areas, setView, tab, product, setM
 
   return (
     <div className="kfstack">
-      <strong>Editing</strong>
+      <strong>{t('Editing')}</strong>
       <div className="kfarea">
         <svg viewBox="0 0 60 60">
           <g stroke="currentColor" strokeWidth="1.7">
@@ -158,7 +159,7 @@ export function Paint({ d, set, side, select, areas, setView, tab, product, setM
           </g>
         </svg>
         <select
-          aria-label="Garment area"
+          aria-label={t('Garment area')}
           value={side}
           onChange={e => {
             const k = e.target.value
@@ -166,13 +167,13 @@ export function Paint({ d, set, side, select, areas, setView, tab, product, setM
             setView({ name: cameraForPanel[k] || (k.startsWith('left') ? 'Left' : k.startsWith('right') ? 'Right' : 'Front') })
           }}
         >
-          {areas.map(k => <option key={k} value={k}>{label(k)}</option>)}
+          {areas.map(k => <option key={k} value={k}>{t(label(k))}</option>)}
         </select>
       </div>
       {pair && (
         <button className="kfrow kflink" role="switch" aria-checked={!!linked} onClick={() => set(linkPair(d, side))}>
           <Link2 size={19} />
-          {side.includes('sleeve') ? 'Link both sleeves' : 'Link with ' + label(peer).toLowerCase()}
+          {side.includes('sleeve') ? t('Link both sleeves') : t('Link with')+' '+t(label(peer)).toLowerCase()}
           <i />
         </button>
       )}
@@ -180,11 +181,11 @@ export function Paint({ d, set, side, select, areas, setView, tab, product, setM
       {tab === 'Colours' ? (
         <>
           <div className="kfseg">
-            {['Solid', 'Gradient'].map(v => <button key={v} aria-pressed={v === mode} onClick={() => toggle(v)}>{v}</button>)}
+            {['Solid', 'Gradient'].map(v => <button key={v} aria-pressed={v === mode} onClick={() => toggle(v)}>{t(v)}</button>)}
           </div>
           {mode === 'Solid' ? (
             <>
-              <strong>{side.includes('sleeve') ? 'Sleeve' : label(side)} colour</strong>
+              <strong>{t(side.includes('sleeve')?'Sleeve':label(side))} {t('Colour').toLowerCase()}</strong>
               {chips(palette)}
               <Hex value={z.base} set={choose} />
             </>
@@ -199,8 +200,8 @@ export function Paint({ d, set, side, select, areas, setView, tab, product, setM
               {colour('fade', 'End colour')}
               {range('gradient', 'Strength', 0, 1, 0.01)}
               {range('direction', 'Direction', 0, 360)}
-              <button onClick={() => update({ direction: (z.direction + 180) % 360 })}>Reverse gradient</button>
-              <button onClick={() => update({ gradient: 0, direction: 90, fade: '#151b22' })}>Reset gradient</button>
+              <button onClick={() => update({ direction: (z.direction + 180) % 360 })}>{t('Reverse gradient')}</button>
+              <button onClick={() => update({ gradient: 0, direction: 90, fade: '#151b22' })}>{t('Reset gradient')}</button>
             </>
           )}
         </>
@@ -210,14 +211,14 @@ export function Paint({ d, set, side, select, areas, setView, tab, product, setM
             <Search size={16} aria-hidden="true" />
             <input
               type="search"
-              aria-label="Search patterns"
+              aria-label={t('Search patterns')}
               placeholder={`Search ${Object.values(categories).flat().length} patterns`}
               value={search}
               onChange={e => setSearch(e.target.value)}
             />
           </div>
           <label>
-            Collection
+            {t('Collection')}
             <select value={group} onChange={e => filter(e.target.value)}>
               {['All', 'Favourites', 'Recent', ...Object.keys(categories)].map(k => (
                 <option key={k} value={k}>
@@ -232,7 +233,7 @@ export function Paint({ d, set, side, select, areas, setView, tab, product, setM
             {colour('ink', 'Pattern colour')}
             {colour('accent', 'Accent')}
             {colour('panel', 'Panel ink')}
-            <label><input type="checkbox" checked={z.enabled} onChange={() => update({ enabled: !z.enabled })} /> Show pattern</label>
+            <label><input type="checkbox" checked={z.enabled} onChange={() => update({ enabled: !z.enabled })} /> {t('Show pattern')}</label>
             {range('scale', 'Size', 0.25, 3, 0.05)}
             {range('angle', 'Rotation', -180, 180)}
             {range('offsetX', 'Horizontal', -0.5, 0.5, 0.01)}
@@ -244,7 +245,7 @@ export function Paint({ d, set, side, select, areas, setView, tab, product, setM
               </button>
             ))}
             <button onClick={() => update({ pattern: 'Solid', angle: 0, scale: 1, offsetX: 0, offsetY: 0, flipX: false, flipY: false, opacity: 1, enabled: false, ink: d.secondary, accent: d.accent, panel: d.panel })}>
-              Reset pattern
+              {t('Reset pattern')}
             </button>
           </details>
           {options.length === 0 ? (
@@ -288,7 +289,7 @@ export function Paint({ d, set, side, select, areas, setView, tab, product, setM
       )}
       {pair && !linked && (
         <button className="kfcopy" onClick={() => copy(false, false)}>
-          <Copy size={18} /> Copy to {label(peer).toLowerCase()}
+          <Copy size={18} /> {t('Copy to')} {t(label(peer)).toLowerCase()}
         </button>
       )}
       <button
@@ -302,11 +303,11 @@ export function Paint({ d, set, side, select, areas, setView, tab, product, setM
           set(patch)
         }}
       >
-        <RotateCcw size={16} /> Reset {side.includes('sleeve') ? 'sleeve' : label(side).toLowerCase()}
+        <RotateCcw size={16} /> {t('Reset')} {t(side.includes('sleeve')?'Sleeve':label(side)).toLowerCase()}
       </button>
       {tab === 'Colours' && (
         <details>
-          <summary>More colours</summary>
+          <summary>{t('More colours')}</summary>
           {chips(more)}
           Recent{chips(recent)}
           In this design{chips([...new Set(areas.flatMap(k => { const a = styleOf(d, k); return [a.base, a.ink, a.accent, a.fade] }).filter(Boolean))])}
@@ -327,21 +328,21 @@ export function Paint({ d, set, side, select, areas, setView, tab, product, setM
             <button onClick={() => copy(false, true)}>Mirror to {label(peer)}</button>
           </>
         )}
-        <button onClick={() => copy(true, false)}>Apply styling to all areas</button>
+        <button onClick={() => copy(true, false)}>{t('Apply styling to all areas')}</button>
       </details>
       {tab === 'Colours' && (
         <div className="kfcta-group">
           {onOpenPhoto && (
             <button type="button" className="kfcta-photo" onClick={onOpenPhoto}>
               <ImagePlus size={19} />
-              <span>Photo to Jersey</span>
+              <span>{t('Photo to Jersey')}</span>
               <ArrowRight size={17} />
             </button>
           )}
           {onOpenSuggest && (
             <button type="button" className="kfcta-suggest" onClick={onOpenSuggest}>
               <Sparkles size={18} />
-              <span>Design ideas</span>
+              <span>{t('Design ideas')}</span>
               <ArrowRight size={16} />
             </button>
           )}

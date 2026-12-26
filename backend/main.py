@@ -29,6 +29,13 @@ from integrations import (
     shiprocket_status,
 )
 
+ENABLE_LIVE_PAYMENTS = os.getenv("KITFORGE_ENABLE_LIVE_PAYMENTS") == "1"
+
+
+def payments_enabled():
+    return ENABLE_LIVE_PAYMENTS and bool(RAZORPAY_KEY)
+
+
 ROOT = Path(__file__).resolve().parent
 DB = os.getenv("SQLITE_PATH", str(ROOT / "kitforge.sqlite3"))
 SECRET = (os.getenv("JWT_SECRET") or secrets.token_hex(32)).encode()
@@ -97,7 +104,7 @@ def now():
 
 @asynccontextmanager
 async def lifespan(app):
-    if any((RAZORPAY_KEY, RAZORPAY_SECRET, RAZORPAY_WEBHOOK)) and not all(
+    if ENABLE_LIVE_PAYMENTS and not all(
         (RAZORPAY_KEY, RAZORPAY_SECRET, RAZORPAY_WEBHOOK, os.getenv("JWT_SECRET"))
     ):
         raise RuntimeError(
@@ -236,8 +243,8 @@ def public_catalogue():
     return {
         "sports": SPORTS,
         "products": products(),
-        "paymentMode": "razorpay" if RAZORPAY_KEY else "demo",
-        "carrierTracking": bool(SHIPROCKET_TOKEN),
+        "paymentMode": "razorpay" if payments_enabled() else "demo",
+        "carrierTracking": payments_enabled() and bool(SHIPROCKET_TOKEN),
     }
 
 
@@ -285,6 +292,8 @@ ZoneKey = Literal[
     "bottom front", "bottom back",
     "collar", "cuff", "hem", "drawcord",
     "left shoulder", "right shoulder", "left side", "right side",
+    "left cuff", "right cuff", "inner collar", "hood", "lapel", "placket",
+    "bottom collar", "bottom hem", "bottom drawcord",
 ]
 TextKey = Literal["team", "custom", "sponsor", "name", "number"]
 
@@ -328,6 +337,7 @@ class DesignConfig(BaseModel):
     links: dict[str, bool] = Field(default_factory=dict)
     textPositions: dict[TextKey, TextPosition] = Field(default_factory=dict)
     typeStyles: dict[TextKey, TypeStyle] = Field(default_factory=dict)
+    textOrder: list[TextKey] = Field(default_factory=list, max_length=5)
 
     gradientStrength: float = Field(default=0, ge=0, le=1)
     gradientReverse: bool = False
@@ -370,13 +380,10 @@ class DesignConfig(BaseModel):
     def safe_links(cls, value):
         if len(value) > 20:
             raise ValueError("Too many panel link entries")
-        allowed = {
-            "front", "back", "left sleeve", "right sleeve",
-            "bottom front", "bottom back", "collar", "cuff", "hem", "drawcord",
-            "left shoulder", "right shoulder", "left side", "right side",
-            "left cuff", "right cuff",
-        }
-        return {k: bool(v) for k, v in value.items() if k in allowed}
+        from typing import get_args
+        if set(value) - set(get_args(ZoneKey)):
+            raise ValueError("Invalid linked panel")
+        return value
 
     @field_validator("meta")
     @classmethod
@@ -497,6 +504,26 @@ class Shipping(BaseModel):
     phone: str = Field(pattern=r"^[6-9]\d{9}$")
 
 
+class Preferences(BaseModel):
+    language: Literal["en", "ta", "hi"] = "en"
+    address: Shipping | None = None
+
+
+@app.get("/api/preferences")
+def preferences(authorization: str | None = Header(default=None)):
+    user = require(authorization)
+    return records("preferences", user["email"]) or {}
+
+
+@app.put("/api/preferences")
+def save_preferences(body: Preferences, authorization: str | None = Header(default=None)):
+    user = require(authorization)
+    current = preferences(authorization)
+    updated = {**current, **body.model_dump(exclude_unset=True)}
+    write("preferences", user["email"], updated)
+    return updated
+
+
 class Checkout(BaseModel):
     items: list[Line] = Field(min_length=1, max_length=40)
     shipping: Shipping
@@ -578,18 +605,18 @@ def order(
     authorization: str | None = Header(default=None),
 ):
     email = require(authorization)["email"]
-    if RAZORPAY_KEY:
+    if payments_enabled():
         raise HTTPException(409, "Use the payment checkout to place your order")
     key = order_key(email, body.requestId)
-    return records("orders", key) or place_order(
+    return visible_order(records("orders", key) or place_order(
         order_snapshot(body, email, key), tasks
-    )
+    ))
 
 
 @app.post("/api/payment/start")
 def begin_payment(body: Checkout, authorization: str | None = Header(default=None)):
     email = require(authorization)["email"]
-    if not RAZORPAY_KEY:
+    if not payments_enabled():
         raise HTTPException(503, "Online payments are disabled")
     key = order_key(email, body.requestId)
     paid = records("orders", key)
@@ -649,7 +676,7 @@ def confirm_payment(
 ):
     email = require(authorization)["email"]
     entry = records("payment_attempts", key)
-    if not RAZORPAY_KEY or not entry or entry["snapshot"]["owner"] != email:
+    if not payments_enabled() or not entry or entry["snapshot"]["owner"] != email:
         raise HTTPException(404, "Payment attempt not found")
     expected = hmac.new(
         RAZORPAY_SECRET.encode(),
@@ -660,9 +687,9 @@ def confirm_payment(
         expected, proof.razorpay_signature
     ):
         raise HTTPException(422, "Payment could not be verified")
-    return finish_payment(
+    return visible_order(finish_payment(
         entry, razorpay("payments/" + proof.razorpay_payment_id), tasks
-    )
+    ))
 
 
 @app.post("/api/razorpay-webhook")
@@ -671,10 +698,14 @@ async def webhook(
     tasks: BackgroundTasks,
     x_razorpay_signature: str = Header(default=""),
 ):
-    if not RAZORPAY_WEBHOOK:
+    if not payments_enabled() or not RAZORPAY_WEBHOOK:
         raise HTTPException(404, "Payments are disabled")
-    payload = await request.body()
-    if len(payload) > 100_000 or not hmac.compare_digest(
+    payload = bytearray()
+    async for chunk in request.stream():
+        if len(payload) + len(chunk) > 100_000:
+            raise HTTPException(413, "Webhook payload too large")
+        payload.extend(chunk)
+    if not hmac.compare_digest(
         hmac.new(RAZORPAY_WEBHOOK.encode(), payload, "sha256").hexdigest(),
         x_razorpay_signature,
     ):
@@ -704,7 +735,7 @@ async def webhook(
 @app.get("/api/orders")
 def orders(authorization: str | None = Header(default=None)):
     email = require(authorization)["email"]
-    return [x for x in records("orders") if x["owner"] == email]
+    return [visible_order(x) for x in records("orders") if x["owner"] == email]
 
 
 @app.get("/api/orders/{key}")
@@ -713,7 +744,7 @@ def tracked_order(key: str, authorization: str | None = Header(default=None)):
     item = records("orders", key)
     if not item or (item["owner"] != user["email"] and user["role"] != "admin"):
         raise HTTPException(404, "Order not found")
-    return item
+    return visible_order(item)
 
 
 class Quote(BaseModel):
@@ -743,10 +774,16 @@ def delete_record(bucket, key):
 
 @app.get("/api/health")
 def health():
-    return {"ok": True, "mode": "razorpay" if RAZORPAY_KEY else "demo", "schemaVersion": 2}
+    revision = os.getenv("RENDER_GIT_COMMIT", "")
+    return {
+        "ok": True,
+        "mode": "razorpay" if payments_enabled() else "demo",
+        "schemaVersion": 2,
+        "revision": revision if re.fullmatch(r"[0-9a-f]{40}", revision) else None,
+    }
 
 
-# ─── Team Poll (Phase 03F) ─────────────────────────────────────────
+# â”€â”€â”€ Team Poll (Phase 03F) â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 class PollOption(BaseModel):
     id: str = Field(min_length=1, max_length=64)
     title: str = Field(min_length=1, max_length=80)
@@ -760,6 +797,15 @@ class PollCreate(BaseModel):
     description: str = Field(default="", max_length=320)
     closesAt: str | None = Field(default=None, max_length=40)
     options: list[PollOption] = Field(min_length=2, max_length=8)
+
+    @field_validator("closesAt")
+    @classmethod
+    def validate_close(cls, value):
+        if value:
+            parsed = datetime.fromisoformat(value.replace("Z", "+00:00"))
+            if parsed.tzinfo is None or parsed <= datetime.now(timezone.utc):
+                raise ValueError("Choose a future closing time with timezone")
+        return value
 
 
 class VotePayload(BaseModel):
@@ -778,8 +824,8 @@ def poll_public(poll):
     if not closed and poll.get("closesAt"):
         try:
             closed = datetime.fromisoformat(poll["closesAt"].replace("Z", "+00:00")) <= datetime.now(timezone.utc)
-        except ValueError:
-            pass
+        except (TypeError, ValueError):
+            closed = True
     top = max(counts.values()) if total else 0
     winners = [oid for oid, c in counts.items() if c == top and top > 0]
     return {
@@ -814,7 +860,7 @@ def create_poll(body: PollCreate, authorization: str | None = Header(default=Non
         raise HTTPException(404, "One or more poll option products were not found")
     if len({opt.id for opt in body.options}) != len(body.options):
         raise HTTPException(422, "Poll options must have unique IDs")
-    key = uuid4().hex[:16]
+    key = uuid4().hex
     poll = {
         "id": key,
         "owner": user["email"],
@@ -832,11 +878,15 @@ def create_poll(body: PollCreate, authorization: str | None = Header(default=Non
 
 
 @app.get("/api/polls/{key}")
-def get_poll(key: str):
+def get_poll(key: str, authorization: str | None = Header(default=None)):
     poll = records("polls", key)
     if not poll:
         raise HTTPException(404, "Poll not found")
-    return poll_public(poll)
+    public = poll_public(poll)
+    if authorization:
+        actor = require(authorization)
+        public["canClose"] = actor["email"] == poll["owner"] or actor["role"] == "admin"
+    return public
 
 
 @app.post("/api/polls/{key}/vote")
@@ -854,9 +904,9 @@ def vote_poll(key: str, body: VotePayload):
     if voter_hash in votes:
         raise HTTPException(409, "You have already voted in this poll")
     votes[voter_hash] = body.optionId
-    poll["votes"] = votes
-    write("polls", key, poll)
-    return poll_public(poll)
+    updated = {**poll, "votes": votes, "version": poll.get("version", 0)+1}
+    persist_update(key, poll, updated, "polls")
+    return poll_public(updated)
 
 
 @app.post("/api/polls/{key}/close")
@@ -865,9 +915,9 @@ def close_poll(key: str, authorization: str | None = Header(default=None)):
     poll = records("polls", key)
     if not poll or (poll["owner"] != user["email"] and user["role"] != "admin"):
         raise HTTPException(404, "Poll not found")
-    poll["closed"] = True
-    write("polls", key, poll)
-    return poll_public(poll)
+    updated = {**poll, "closed": True, "version": poll.get("version", 0)+1}
+    persist_update(key, poll, updated, "polls")
+    return poll_public(updated)
 
 
 @app.delete("/api/polls/{key}")
@@ -880,7 +930,7 @@ def remove_poll(key: str, authorization: str | None = Header(default=None)):
     return {"ok": True}
 
 
-# ─── Photo-to-Jersey Audit Log (Metadata only, never stores customer photos) ─
+# â”€â”€â”€ Photo-to-Jersey Audit Log (Metadata only, never stores customer photos) â”€
 class PhotoRequestLog(BaseModel):
     product: str = Field(max_length=80)
     confidence: float = Field(ge=0, le=1)
@@ -898,7 +948,7 @@ def log_photo_request(body: PhotoRequestLog, authorization: str | None = Header(
     return {"id": key}
 
 
-# ─── Admin Dashboard API (Phase 05) ────────────────────────────────
+# â”€â”€â”€ Admin Dashboard API (Phase 05) â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 @app.get("/api/admin")
 def admin_get(authorization: str | None = Header(default=None)):
     require(authorization, True)
@@ -909,7 +959,7 @@ def admin_get(authorization: str | None = Header(default=None)):
     return {
         "products": products(True),
         "sports": SPORTS,
-        "orders": records("orders"),
+        "orders": [{**o, "next": choices(o)} for o in records("orders")],
         "quotes": records("quotes"),
         "patterns": records("pattern_art"),
         "customers": users,
@@ -918,7 +968,7 @@ def admin_get(authorization: str | None = Header(default=None)):
         "photoRequests": records("photo_requests"),
         "settings": records("settings", "store") or {
             "storeName": "KITFORGE",
-            "paymentMode": "razorpay" if RAZORPAY_KEY else "demo",
+            "paymentMode": "razorpay" if payments_enabled() else "demo",
             "demoFallback": False,
             "freeShippingThreshold": 1999,
             "flatShippingFee": 99,
@@ -966,29 +1016,162 @@ def admin_settings(body: StoreSettingsUpdate, authorization: str | None = Header
     return updated
 
 
+STEPS = ["Placed", "Design review", "Design approved", "In production", "Quality inspection",
+         "Packed", "Shipped", "Out for delivery", "Delivered"]
+TRANSITIONS = {s: [STEPS[i+1]] for i, s in enumerate(STEPS[:-1])}
+for stage in STEPS[:6]:
+    TRANSITIONS[stage] += ["On hold", "Cancelled"]
+TRANSITIONS["Design review"].append("Design revision required")
+TRANSITIONS["Design revision required"] = ["Design review", "Cancelled"]
+TRANSITIONS["Quality inspection"].append("In production")
+TRANSITIONS["Shipped"].append("Shipment delayed")
+TRANSITIONS["Out for delivery"] += ["Shipment delayed", "Delivery unsuccessful"]
+TRANSITIONS["Shipment delayed"] = ["Shipped", "Out for delivery"]
+TRANSITIONS["Delivery unsuccessful"] = ["Out for delivery", "Shipment delayed"]
+
+
+def choices(order):
+    if order["status"] == "On hold":
+        allowed = [order.get("resumeStage", "Design review"), "Cancelled"]
+    else:
+        allowed = TRANSITIONS.get(order["status"], [])
+    if order.get("payment") in ("Demo order", "Refunded"):
+        return allowed
+    return [stage for stage in allowed if stage != "Cancelled"]
+
+
 class StatusUpdate(BaseModel):
-    status: Literal["Placed", "In production", "Shipped", "Delivered", "Cancelled"]
+    status: str = Field(max_length=48)
     tracking: str = Field(default="", max_length=100)
+    courier: str = Field(default="", max_length=80)
+    trackingUrl: str = Field(default="", max_length=450)
+    eta: str = Field(default="", max_length=10)
+    note: str = Field(default="", max_length=500)
+    version: int = Field(ge=0)
+
+    @field_validator("trackingUrl")
+    @classmethod
+    def trusted_link(cls, url):
+        if url and not re.fullmatch(
+            r"https://(?:www\.)?(?:bluedart\.com|delhivery\.com|indiapost\.gov\.in|dtdc\.in|dhl\.com|fedex\.com)/[A-Za-z0-9_./?=&%#~-]*", url
+        ):
+            raise ValueError("Use an approved HTTPS courier link or leave blank")
+        return url
+
+    @field_validator("eta")
+    @classmethod
+    def date_only(cls, value):
+        if value:
+            from datetime import date
+            date.fromisoformat(value)
+        return value
+
+
+def persist_update(key, before, after, bucket="orders"):
+    # Prevent simultaneous admin actions from overwriting one another.
+    if mongo is not None:
+        result = mongo[bucket].replace_one(
+            {"_id": key, "version": before.get("version")}, {**after, "_id": key}
+        )
+        changed = result.matched_count
+    else:
+        with closing(sqlite3.connect(DB)) as db, db:
+            changed = db.execute(
+                "UPDATE records SET data=? WHERE bucket=? AND id=? AND data=?",
+                (json.dumps(after), bucket, key, json.dumps(before))
+            ).rowcount
+    if not changed:
+        raise HTTPException(409, "Record changed. Refresh and retry.")
 
 
 @app.patch("/api/admin/orders/{key}")
-def admin_order(
-    key: str, body: StatusUpdate, authorization: str | None = Header(default=None)
-):
-    require(authorization, True)
-    item = records("orders", key)
-    if not item:
+def admin_order(key: str, body: StatusUpdate, authorization: str | None = Header(default=None)):
+    actor = require(authorization, True)
+    old = records("orders", key)
+    if not old:
         raise HTTPException(404, "Order not found")
-    item.update(body.model_dump())
-    write("orders", key, item)
-    return item
+    if body.version != old.get("version", 0) or body.status not in choices(old):
+        raise HTTPException(409, "Stale or invalid transition")
+    timestamp = now()
+    updated = {**old, "status": body.status, "version": body.version + 1}
+    if body.status == "On hold":
+        updated["resumeStage"] = old["status"]
+    if body.trackingUrl and old["payment"] == "Demo order":
+        raise HTTPException(422, "Demo orders use simulated tracking without courier links")
+    if body.status in STEPS[6:] + ["Shipment delayed", "Delivery unsuccessful"]:
+        for k in ("courier", "tracking", "trackingUrl", "eta"):
+            if getattr(body, k).strip():
+                updated[k] = getattr(body, k).strip()
+        if body.status == "Shipped" and not (updated.get("courier") and updated.get("tracking")):
+            raise HTTPException(422, "Enter the courier and tracking number")
+        if body.status == "Shipped":
+            updated.setdefault("shippedAt", timestamp)
+        updated["shipmentStatus"] = body.status
+    else:
+        updated["productionStatus"] = body.status
+    event = dict(previous=old["status"], status=body.status, at=timestamp,
+                 admin=actor["email"], note=body.note)
+    updated["events"] = [*old.get("events", []), event]
+    persist_update(key, old, updated)
+    return updated
+
+
+def visible_order(item):
+    history = [{k: v for k, v in event.items() if k != "admin"} for event in item.get("events", [])]
+    fields = {k: v for k, v in item.items() if k != "paymentId"}
+    support = (records("settings", "store") or {}).get("supportEmail", "")
+    if not re.fullmatch(r"[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}", support):
+        support = ""
+    return {**fields, "events": history, "stages": STEPS, "supportEmail": support}
+
+
+@app.patch("/api/admin/orders/{key}/refund-status")
+def reconcile_refund(key: str, authorization: str | None = Header(default=None)):
+    actor = require(authorization, True)
+    order = records("orders", key)
+    if not order:
+        raise HTTPException(404, "Order not found")
+    payment_id = order.get("paymentId", "")
+    attempt = records("payment_attempts", key)
+    if not payments_enabled() or not re.fullmatch(r"pay_[A-Za-z0-9]+", payment_id) or not attempt:
+        raise HTTPException(409, "This order has no linked Razorpay capture")
+
+    payment = razorpay("payments/" + payment_id)
+    total = order["total"] * 100
+    refunded = payment.get("amount_refunded")
+    if (
+        payment.get("id") != payment_id
+        or payment.get("order_id") != attempt["remote"]
+        or payment.get("currency") != "INR"
+        or payment.get("amount") != total
+        or type(refunded) is not int
+        or not 0 <= refunded <= total
+    ):
+        raise HTTPException(422, "Refund evidence does not match the order")
+    prior = order.get("refundedPaise", 0)
+    if refunded <= prior:
+        return order
+    if refunded == total and payment.get("refund_status") != "full":
+        raise HTTPException(409, "Full refund confirmation is pending")
+    status = "Refunded" if refunded == total else "Partially refunded"
+    event = {
+        "previous": order["payment"], "status": status, "at": now(),
+        "admin": actor["email"], "kind": "payment",
+    }
+    updated = {
+        **order, "payment": status, "refundedPaise": refunded,
+        "version": order.get("version", 0) + 1,
+        "events": [*order.get("events", []), event],
+    }
+    persist_update(key, order, updated)
+    return updated
 
 
 @app.get("/api/orders/{key}/carrier")
 def order_carrier(key: str, authorization: str | None = Header(default=None)):
     order = tracked_order(key, authorization)
     awb = order.get("tracking", "")
-    if not SHIPROCKET_TOKEN or not re.fullmatch(r"[0-9A-Za-z-]{4,40}", awb):
+    if not payments_enabled() or order.get("payment") == "Demo order" or not SHIPROCKET_TOKEN or not re.fullmatch(r"[0-9A-Za-z-]{4,40}", awb):
         raise HTTPException(404, "Shiprocket tracking is not available")
     return shiprocket_status(awb)
 

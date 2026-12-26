@@ -1,4 +1,4 @@
-import { textFields, textMetrics, textPlacement } from './garmentPlacement'
+import { lettering, textFields, textMetrics, textPlacement } from './garmentPlacement'
 import {lowerBody} from './looks'
 import { Suspense, useEffect, useMemo, useRef, useState } from 'react'
 import { Canvas, useFrame, useThree, useLoader } from '@react-three/fiber'
@@ -308,7 +308,7 @@ function paint(canvas, side, config, images) {
     )
     ctx.restore()
   }
-  for (const [key] of textFields) {
+  for (const key of lettering(config)) {
     if (!config[key]) continue
     const placement = textPlacement(config, key)
     if (placement.side !== side) continue
@@ -516,7 +516,7 @@ function Garment({ family, config, onPlacement, onBounds, selection, onSelect, o
     }
     const ctx = model.materials[side]?.map.image.getContext('2d')
     if (!ctx) return null
-    for (const [key] of [...textFields].reverse()) {
+    for (const key of lettering(config).reverse()) {
       const { x, y, side: textSide } = textPlacement(config, key)
       if (!config[key] || textSide !== side) continue
       const { width, size } = textMetrics(ctx, config, key, { x, y }, N)

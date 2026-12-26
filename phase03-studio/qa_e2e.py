@@ -1,0 +1,360 @@
+"""Full-stack isolated Playwright QA suite for KITFORGE release.
+Spawns an isolated temp-SQLite FastAPI backend + built Vite assets, captures
+fresh screenshots in evidence/release/, asserts flows, and cleans up."""
+import json
+import os
+import struct
+import subprocess
+import sys
+import tempfile
+import time
+import urllib.request
+import zlib
+from pathlib import Path
+from playwright.sync_api import sync_playwright
+
+ROOT = Path(__file__).resolve().parent.parent
+OUT = ROOT / "evidence" / "release"
+OUT.mkdir(parents=True, exist_ok=True)
+URL = "http://127.0.0.1:8765"
+
+
+def make_synthetic_jersey_png(path):
+    """Create a 240x280 synthetic navy jersey with cyan diagonal sash & white crest on light grey bg."""
+    w, h = 240, 280
+    rows = []
+    for y in range(h):
+        row = bytearray([0])  # filter type 0
+        for x in range(w):
+            # Light grey studio background
+            r, g, b = 215, 220, 226
+            # Garment silhouette (sleeves + torso)
+            in_torso = 55 <= x <= 185 and 35 <= y <= 248
+            in_left_sleeve = 18 <= x < 55 and 40 <= y <= 118 and (y - 40) < (x - 18) * 2.2 + 25
+            in_right_sleeve = 185 < x <= 222 and 40 <= y <= 118 and (y - 40) < (222 - x) * 2.2 + 25
+            in_collar = 92 <= x <= 148 and 35 <= y <= 55
+            if in_collar:
+                r, g, b = 0, 188, 212  # cyan collar
+            elif in_torso or in_left_sleeve or in_right_sleeve:
+                r, g, b = 20, 38, 86  # navy base
+                # Cyan diagonal sash
+                if in_torso and abs((x - 55) + (y - 240) * 0.65 - 12) < 16:
+                    r, g, b = 0, 188, 212
+                # Small white crest on chest
+                if 78 <= x <= 104 and 74 <= y <= 100 and ((x - 91) ** 2 + (y - 87) ** 2) <= 130:
+                    r, g, b = 250, 250, 252
+            row.extend([r, g, b])
+        rows.append(bytes(row))
+    raw = b"".join(rows)
+
+    def chunk(tag, data):
+        return struct.pack(">I", len(data)) + tag + data + struct.pack(">I", zlib.crc32(tag + data) & 0xFFFFFFFF)
+
+    ihdr = struct.pack(">IIBBBBB", w, h, 8, 2, 0, 0, 0)
+    png = b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", ihdr) + chunk(b"IDAT", zlib.compress(raw, 6)) + chunk(b"IEND", b"")
+    path.write_bytes(png)
+
+
+def wait_http(url, timeout=25):
+    t0 = time.time()
+    while time.time() - t0 < timeout:
+        try:
+            with urllib.request.urlopen(url, timeout=2) as r:
+                if r.status < 500:
+                    return
+        except Exception:
+            time.sleep(0.25)
+    raise RuntimeError(f"Service did not become ready: {url}")
+
+
+tmpdir = tempfile.TemporaryDirectory()
+sample_png = Path(tmpdir.name) / "synthetic-jersey.png"
+make_synthetic_jersey_png(sample_png)
+
+be_env = os.environ.copy()
+be_env["SQLITE_PATH"] = os.path.join(tmpdir.name, "qa.sqlite3")
+be_env["JWT_SECRET"] = "qa-secret-key-at-least-32-characters-long-99999"
+be_env["ADMIN_EMAIL"] = "admin@kitforge.test"
+be_env["ADMIN_PASSWORD"] = "AdminStrongPass123!"
+be_env.pop("MONGO_URI", None)
+be_env.pop("RAZORPAY_KEY", None)
+
+import shutil
+for key in list(be_env):
+    if key.startswith(("RAZORPAY","SMTP","SHIPROCKET","RESEND")):
+        be_env.pop(key)
+target=ROOT/".release-check"/"backend"
+target.mkdir(exist_ok=True)
+for file in (ROOT/"backend").glob("*.py"):
+    shutil.copy(file,target)
+be = subprocess.Popen(
+    [str(ROOT / ".venv" / "Scripts" / "python.exe"), "-m", "uvicorn", "serve:app", "--host", "127.0.0.1", "--port", "8765", "--log-level", "warning"],
+    cwd=str(target),
+    env=be_env,
+)
+errors = []
+try:
+    wait_http("http://127.0.0.1:8765/api/health")
+    wait_http(URL + "/")
+    print("Servers up", flush=True)
+
+    with sync_playwright() as pw:
+        browser = pw.chromium.launch(args=["--enable-unsafe-swiftshader"])
+        ctx = browser.new_context(viewport={"width": 1440, "height": 900})
+        page = ctx.new_page()
+        page.set_default_timeout(24000)
+        page.on("pageerror", lambda e: errors.append(str(e)))
+        page.on("console", lambda m: errors.append(m.text[:200]) if m.type == "error" else None)
+
+        page.on("response",lambda r:errors.append(str(r.status)+" "+r.url.split("?")[0]) if r.status>=400 else None)
+        page.goto(URL+"/")
+        page.locator(".header").wait_for()
+        page.goto(URL+"/shop")
+        page.locator(".header").wait_for()
+        # 1. Sign in as admin (isolated temp DB)
+        page.goto(URL + "/signin")
+        page.get_by_label("Email").fill("admin@kitforge.test")
+        page.get_by_label("Password").fill("AdminStrongPass123!")
+        page.get_by_role("button", name="Sign in").click()
+        page.wait_for_url("**/account")
+        print("1. Admin signed in", flush=True)
+
+        # 2. Product page -> Studio (Women M 6)
+        page.goto(URL + "/product/football-2")
+        page.locator(".choice select").nth(0).select_option("Women")
+        page.locator(".choice select").nth(1).select_option("M")
+        page.locator(".choice input").fill("6")
+        page.locator("form").get_by_role("link", name="Customize Now").click()
+        page.locator(".kfarea option").nth(9).wait_for(state="attached")
+        page.wait_for_timeout(1500)
+        if os.getenv("CAPTURE_RELEASE"):
+            page.screenshot(path=OUT / "studio-desktop.png")
+        print("2. Studio opened", flush=True)
+
+        if os.getenv("CHECK_DEMO_RELEASE"):
+            page.get_by_role("button", name="Review kit").click()
+            page.get_by_role("button", name="Add to Cart").click()
+            page.get_by_role("link", name="Checkout").click()
+            page.get_by_text("Demo checkout. No payment or shipment will occur.").wait_for()
+            page.get_by_label("Street address").fill("42 Stadium Road, Block A")
+            page.get_by_label("City").fill("Bengaluru")
+            page.get_by_label("State").fill("Karnataka")
+            page.get_by_label("PIN code").fill("560001")
+            page.get_by_label("Mobile number").fill("9876543210")
+            page.get_by_text("Save this address to my account at checkout").click()
+            page.get_by_role("button", name="Place demo order").click()
+            page.wait_for_url("**/orders/*")
+            page.get_by_role("heading", name="Simulated fulfillment").wait_for()
+            page.get_by_role("button", name="Reorder at current prices").click()
+            page.get_by_role("link", name="Checkout").click()
+            page.get_by_role("button", name="Use saved address").click()
+            assert page.get_by_label("Street address").input_value() == "42 Stadium Road, Block A"
+            assert not errors,errors[:6]
+            print("Demo checkout, simulated tracking, reorder and saved address passed.",flush=True)
+            sys.exit(0)
+        lang=page.locator(".kfdesk select").first
+        palette_labels = {"en": "Colours"}
+        for locale in ("ta", "hi"):
+            resource = json.loads((ROOT / "src" / f"{locale}.json").read_text(encoding="utf8"))
+            palette_labels[locale] = resource["Colours"]
+            assert not palette_labels[locale].isascii()
+        for language in ["ta","hi","en"]:
+            lang.select_option(language)
+            page.wait_for_function("l=>document.documentElement.lang===l",arg=language)
+            assert page.locator(".kfarea select").input_value()=="front"
+            page.get_by_role("button", name=palette_labels[language], exact=True).wait_for()
+        if os.getenv("CHECK_RELEASE_DELTA"):
+            for locale in ("ta", "hi"):
+                resource = json.loads((ROOT / "src" / f"{locale}.json").read_text(encoding="utf8"))
+                lang.select_option(locale)
+                page.get_by_role("button", name=resource["Photo to Jersey"], exact=True).first.click()
+                page.get_by_text(resource["Upload a jersey photograph"], exact=True).wait_for()
+                page.keyboard.press("Escape")
+            lang.select_option("en")
+            page.goto(URL + "/studio/cricket-2")
+            page.locator(".kfarea option").nth(9).wait_for(state="attached")
+            page.get_by_role("button", name="Saved", exact=True).click()
+            page.locator("aside input[type=file]").set_input_files(
+                str(ROOT / "phase03-studio" / "SIMBA-07.json"))
+            page.get_by_role("button", name="Text", exact=True).click()
+            assert page.get_by_label("Player number", exact=True).input_value() == "07"
+            page.get_by_role("button", name="Above other text").click()
+            page.get_by_role("button", name="Save design").click()
+            page.get_by_role("button", name="Saved", exact=True).click()
+            page.once("dialog", lambda dialog: dialog.accept("Imported kit renamed"))
+            page.get_by_role("button", name="Rename", exact=True).first.click()
+            page.get_by_role("button", name="Imported kit renamed", exact=True).wait_for()
+            page.get_by_role("button", name="Imported kit renamed", exact=True).click()
+            page.get_by_role("button", name="Text", exact=True).click()
+            assert page.get_by_label("Player number", exact=True).input_value() == "07"
+            assert page.get_by_role("button", name="Above other text").is_disabled()
+            assert not errors,errors[:6]
+            print("Locale dialogs, legacy import, text order, rename and reopen passed.",flush=True)
+            sys.exit(0)
+        page.mouse.click(1155,327)
+        page.wait_for_timeout(300)
+        assert page.locator('.kfarea select').input_value()=='right sleeve'
+        page.get_by_role("button",name="Volt",exact=True).first.click()
+        page.get_by_role("button",name="Undo",exact=True).click()
+        page.get_by_role("button",name="Redo",exact=True).click()
+        page.wait_for_function("()=>document.querySelector('.kfhex input[aria-label=HEX]').value==='#C6FF00'")
+        page.get_by_role("switch").click()
+        page.get_by_role("switch").click()
+        page.get_by_role("button",name="Copy to right sleeve").click()
+        page.locator(".kfarea select").select_option("front")
+        # 3. Patterns tab (69 patterns + search)
+        page.get_by_role("button", name="Patterns", exact=True).click()
+        page.wait_for_timeout(700)
+        pat_count = page.locator(".kfpat-card").count()
+        assert pat_count >= 60, f"Expected >=60 pattern cards, got {pat_count}"
+        page.get_by_label("Search patterns").fill("Topo")
+        page.wait_for_timeout(400)
+        assert page.locator(".kfpat-card").count() == 1
+        page.get_by_label("Search patterns").fill("")
+        page.get_by_role("button", name="Topographic lines").first.click()
+        page.wait_for_timeout(400)
+        print(f"3. Patterns verified ({pat_count} patterns)", flush=True)
+
+        # 4. Designs tab (14 templates with live previews)
+        page.get_by_role("button", name="Designs", exact=True).click()
+        page.wait_for_timeout(900)
+        assert page.locator(".template-grid button").count() >= 14
+        print("4. Templates verified", flush=True)
+
+        # 5. Design ideas (rule-based suggestions)
+        ideas = page.get_by_role("button", name="Design ideas").first
+        ideas.click()
+        page.keyboard.press("Escape")
+        assert page.locator(".kf-sug-overlay").count() == 0
+        assert ideas.evaluate("(node) => node === document.activeElement")
+        ideas.click()
+        page.get_by_placeholder("e.g. Blue cricket jersey with gold lightning").fill("Blue cricket jersey with gold lightning")
+        page.wait_for_timeout(900)
+        assert page.locator(".kf-sug-card").count() == 3
+        page.get_by_role("button", name="Apply & customize").first.click()
+        page.wait_for_timeout(700)
+        print("5. Design suggestions verified", flush=True)
+
+        # 6. Photo to Jersey real CV E2E
+        page.get_by_role("button", name="Photo to Jersey").click()
+        page.locator(".p2j-overlay input[type=file]").first.set_input_files(str(sample_png))
+        page.wait_for_timeout(700)
+        page.locator(".p2j-consent input[type=checkbox]").first.check()
+        page.get_by_role("button", name="Analyse & reconstruct").click()
+        page.locator(".p2j-compare").wait_for(state="visible")
+        page.wait_for_timeout(1800)
+        if os.getenv("CAPTURE_RELEASE"):
+            page.screenshot(path=OUT / "photo-to-jersey.png")
+        page.get_by_role("button", name="Continue to designer").click()
+        page.wait_for_timeout(700)
+        print("6. Photo to Jersey CV pipeline verified", flush=True)
+
+        page.get_by_role("button",name="Colours",exact=True).click()
+        page.locator(".kfarea select").select_option("right sleeve")
+        page.get_by_role("button",name="Gradient",exact=True).click()
+        page.get_by_role("button",name="Gradient #121836").click()
+        page.get_by_role("button",name="Patterns",exact=True).click()
+        page.get_by_role("button",name="Vertical stripes",exact=True).first.click()
+        page.get_by_role("button",name="Logos",exact=True).click()
+        page.locator("aside input[type=file]").first.set_input_files(str(sample_png))
+        page.locator(".placement-box").first.wait_for()
+        # 7. SIMBA 07 + Save 2 designs to backend v2 + Review -> Cart -> Checkout -> Order
+        page.get_by_role("button", name="Text", exact=True).click()
+        page.get_by_label("Player name", exact=True).fill("SIMBA")
+        page.get_by_label("Player number", exact=True).fill("07")
+        page.wait_for_timeout(600)
+        page.get_by_role("button", name="Save design").click()
+        page.wait_for_timeout(900)
+        page.get_by_role("button", name="Colours", exact=True).click()
+        page.get_by_role("button", name="Volt", exact=True).first.click()
+        page.wait_for_timeout(400)
+        page.get_by_role("button", name="Saved", exact=True).click()
+        page.get_by_label("Design name").fill("SIMBA Volt Kit")
+        page.get_by_role("button", name="Save as new design").click()
+        page.wait_for_timeout(900)
+        page.get_by_role("button", name="Review kit").click()
+        page.wait_for_timeout(500)
+        page.get_by_role("button", name="Add to Cart").click()
+        page.wait_for_url("**/cart")
+        page.wait_for_timeout(500)
+        page.get_by_role("link", name="Checkout").click()
+        page.wait_for_url("**/checkout")
+        page.get_by_label("Street address").fill("42 Stadium Road, Block A")
+        page.get_by_label("City").fill("Bengaluru")
+        page.get_by_label("State").fill("Karnataka")
+        page.get_by_label("PIN code").fill("560001")
+        page.get_by_label("Mobile number").fill("9876543210")
+        page.get_by_role("button", name="Place demo order").click()
+        page.wait_for_url("**/orders/*")
+        print("7. Full Women M 6 SIMBA 07 v2 order placed", flush=True)
+
+        page.locator(".progress-log").wait_for()
+        order_url=page.url
+        order=page.evaluate("""async()=>fetch('/api'+location.pathname,{headers:{Authorization:'Bearer '+JSON.parse(localStorage['kitforge:session']).token}}).then(r=>r.json())""")
+        item=order['items'][0]
+        cfg=item['design']
+        assert (item['fit'],item['size'],item['quantity'],cfg['name'],cfg['number'])==('Women','M',6,'SIMBA','07')
+        assert cfg['logos'] and cfg['zones']['right sleeve']['gradient']==1 and cfg['zones']['right sleeve']['pattern']=='Vertical stripes'
+        print("Tracking + persisted order configuration verified",flush=True)
+        # 8. Team Poll E2E
+        page.goto(URL + "/polls")
+        page.locator(".poll-pick").first.wait_for(state="visible")
+        page.get_by_label("Poll title").fill("2027 Home Kit Vote")
+        page.locator(".poll-pick").nth(0).click()
+        page.locator(".poll-pick").nth(1).click()
+        page.get_by_role("button", name="Create poll & get link").click()
+        page.wait_for_url("**/poll/*")
+        page.get_by_role("button", name="Vote").first.click()
+        page.wait_for_timeout(700)
+        assert "100%" in page.content()
+        print("8. Team Poll E2E verified", flush=True)
+
+        # 9. Admin Dashboard E2E
+        page.goto(URL + "/admin")
+        page.locator(".kfa-kpi").first.wait_for(state="visible")
+        page.wait_for_timeout(500)
+        page.get_by_role("button", name="Orders").click()
+        page.wait_for_timeout(500)
+        page.locator(".kfa-link").first.click()
+        page.wait_for_timeout(500)
+        page.once("dialog",lambda d:d.accept())
+        page.locator('.kfa-row form button[type=submit],.kfa-row form button').first.click()
+        page.locator('.kfa-status').first.wait_for()
+        page.goto(order_url)
+        page.locator('.progress-log li').nth(1).wait_for()
+        page.goto(URL+'/account')
+        page.get_by_text('Notifications',exact=True).wait_for()
+        print("9. Admin event, timeline and notifications verified",flush=True)
+
+        # 10. Responsive overflow sweep across all required viewports
+        overflows = []
+        for w, h in [(768,1024),(390,844)]:
+            page.set_viewport_size({"width": w, "height": h})
+            page.goto(URL + "/studio/football-2")
+            page.locator(".kfarea option").nth(8).wait_for(state="attached")
+            page.locator(".kf-language select").select_option("ta" if w==768 else "hi")
+            page.reload()
+            page.locator(".kfarea option").nth(8).wait_for(state="attached")
+            assert page.locator("html").get_attribute("lang")==("ta" if w==768 else "hi")
+            page.wait_for_timeout(1200)
+            sw = page.evaluate("() => document.documentElement.scrollWidth - window.innerWidth")
+            if sw > 2:
+                overflows.append((w, h, sw))
+            if os.getenv("CAPTURE_RELEASE"):
+                page.screenshot(path=OUT / f"studio-{w}x{h}.png")
+        print(f"10. Responsive sweep complete. Overflows: {overflows}", flush=True)
+        print(f"Console/Page errors: {errors[:8]}", flush=True)
+        assert not errors,errors[:6]
+        assert not overflows, f"Horizontal overflow detected: {overflows}"
+        ctx.close()
+        browser.close()
+    print("ALL FULL-STACK PLAYWRIGHT QA CHECKS PASSED!", flush=True)
+finally:
+
+    be.terminate()
+    for p in (be,):
+        try:
+            p.wait(timeout=5)
+        except Exception:
+            p.kill()
+    tmpdir.cleanup()

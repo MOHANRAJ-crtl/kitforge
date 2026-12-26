@@ -25,13 +25,16 @@ const TABS = [
   ['Settings', Settings],
 ]
 
-const STAGES = ['Placed', 'In production', 'Shipped', 'Delivered', 'Cancelled']
+import {EventLog} from './Tracking'
 
 export default function AdminDashboard({ data, error, loading, session, reload, refresh }) {
   const [tab, setTab] = useState('Overview')
   const [query, setQuery] = useState('')
   const [message, setMessage] = useState('')
-  const [inspectOrder, setInspectOrder] = useState(null)
+  const [selectedOrder,setInspectOrder]=useState(null)
+  const inspectOrder=data?.orders.find(o=>o.id===selectedOrder?.id)
+  const [orderTerm,setOrderTerm]=useState('')
+  const [statusFilter,setFilter]=useState('')
 
   async function patch(path, body, confirmText) {
     if (confirmText && !confirm(confirmText)) return
@@ -141,24 +144,29 @@ export default function AdminDashboard({ data, error, loading, session, reload, 
                 <p className="kfa-empty">No orders yet.</p>
               ) : (
                 <div className="kfa-list">
-                  {data.orders.map(o => (
+                  <div className="order-search"><input aria-label="Find orders" placeholder="Order or customer" onChange={e=>setOrderTerm(e.target.value)} value={orderTerm}/>
+                  <select aria-label="Filter orders" onChange={e=>setFilter(e.target.value)} value={statusFilter}><option value="">All orders</option>{[...new Set(data.orders.map(o=>o.status))].map(s=><option key={s}>{s}</option>)}</select></div>
+                  {data.orders.filter(o=>(!statusFilter||o.status===statusFilter)&&(o.id+' '+o.owner).toLowerCase().includes(orderTerm.toLowerCase())).map(o => (
                     <div className="kfa-row" key={o.id}>
                       <div>
                         <button type="button" className="kfa-link" onClick={() => setInspectOrder(o)}><strong>{o.id}</strong></button>
                         <small>{o.owner} · {money(o.total)} · {o.items.length} line(s)</small>
                       </div>
-                      <form onSubmit={e => {
+                      {o.next?.length>0?<form key={o.version||0} onSubmit={e=>{
                         e.preventDefault()
-                        const f = new FormData(e.currentTarget)
-                        const status = f.get('status')
-                        patch(`/admin/orders/${o.id}`, { status, tracking: f.get('tracking') }, status === 'Cancelled' ? 'Cancel this order?' : undefined)
+                        const fields=Object.fromEntries(new FormData(e.currentTarget))
+                        patch('/admin/orders/'+o.id,{...fields,version:o.version||0},'Record '+fields.status+' for '+o.id+'?')
                       }}>
-                        <select name="status" aria-label="Order status" defaultValue={o.status}>
-                          {STAGES.map(s => <option key={s}>{s}</option>)}
-                        </select>
-                        <input name="tracking" defaultValue={o.tracking || ''} placeholder="Tracking ID" maxLength={100} />
-                        <button className="button lime" type="submit">Update</button>
-                      </form>
+                        <select name="status" aria-label="Order status">{o.next.map(s=><option key={s}>{s}</option>)}</select>
+                        <input name="note" aria-label="Customer update" placeholder="Customer-visible note" maxLength={500}/>
+                        {o.payment==='Demo order'&&<small>Simulated fulfillment</small>}
+                        {(o.next.includes('Shipped')||o.shipmentStatus)&&<>
+                        <input name="courier" aria-label="Courier" placeholder="Courier" defaultValue={o.courier} maxLength={80}/>
+                        <input name="tracking" aria-label="Tracking number" defaultValue={o.tracking} placeholder="Tracking ID" maxLength={100}/>
+                        {o.payment!=='Demo order'&&<input name="trackingUrl" aria-label="Courier HTTPS link" type="url" placeholder="Courier HTTPS link" defaultValue={o.trackingUrl}/>}
+                        <input name="eta" aria-label="Estimated delivery" type="date" defaultValue={o.eta}/></>}
+                        <button className="button lime">Update</button>
+                      </form>:<span>{o.status}</span>}
                     </div>
                   ))}
                 </div>
@@ -173,6 +181,10 @@ export default function AdminDashboard({ data, error, loading, session, reload, 
                 </div>
                 <p><strong>{inspectOrder.owner}</strong> &middot; {inspectOrder.payment} &middot; {inspectOrder.status}</p>
                 <p>{inspectOrder.shipping.name}, {inspectOrder.shipping.address}, {inspectOrder.shipping.city}, {inspectOrder.shipping.state} {inspectOrder.shipping.pin}</p>
+                <EventLog order={inspectOrder}/>
+                {inspectOrder.paymentId&&<button className="button outline" onClick={()=>
+                  patch('/admin/orders/'+inspectOrder.id+'/refund-status', {})
+                }>Check refund status with Razorpay</button>}
                 {inspectOrder.items.map((item, idx) => (
                   <div className="kfa-item" key={idx}>
                     {item.preview && <img src={item.preview} alt="Design preview" />}

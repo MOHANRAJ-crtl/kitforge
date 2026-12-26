@@ -1,3 +1,4 @@
+import {t} from './language'
 import { useEffect, useRef, useState } from 'react'
 import { ArrowUpRight, Pause, Play } from 'lucide-react'
 import { Link } from 'react-router-dom'
@@ -52,7 +53,7 @@ export default function BrandHero() {
       </video>
       <div className="brand-hero__copy">
         <p className="eyebrow">Custom teamwear</p>
-        <h1>Built for your game.<br />Designed by you.</h1>
+        <h1>{t('Built for your game.')}<br />{t('Designed by you.')}</h1>
         <div className="brand-hero__actions">
           <Link className="button lime" to="/studio">Design your kit <ArrowUpRight size={18} /></Link>
           <Link className="button outline" to="/shop">Shop teamwear</Link>

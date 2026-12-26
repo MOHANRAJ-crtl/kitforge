@@ -6,6 +6,12 @@ export const textFields = [
   ['number', 'Player number', 6],
 ]
 
+export function lettering(config){
+  const order=Array.isArray(config.textOrder)?config.textOrder:[]
+  const keys=textFields.map(([key])=>key)
+  return [...new Set([...order.filter(k=>keys.includes(k)),...keys])]
+}
+
 export const cameraForPanel = {
   front: 'Front', back: 'Back',
   'left sleeve': 'Left', 'right sleeve': 'Right',
@@ -14,7 +20,7 @@ export const cameraForPanel = {
 
 export function printablePanels(family, cut) {
   const panels = ['front', 'back']
-  if (cut !== 'tank' && !['sleeveless', 'singlet', 'trousers', 'shorts', 'skirt'].includes(family)) {
+  if (cut !== 'tank' && (family !== 'sleeveless' || cut) && !['singlet', 'trousers', 'shorts', 'skirt'].includes(family)) {
     panels.push('left sleeve', 'right sleeve')
   }
   if (['kit', 'cricket-kit', 'tracksuit'].includes(family)) {

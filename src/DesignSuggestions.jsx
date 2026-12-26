@@ -1,3 +1,5 @@
+import {useDialogFocus} from './useDialogFocus'
+import {t} from './language'
 import { useState, useMemo } from 'react'
 import { Heart, RefreshCw, Sparkles, X } from 'lucide-react'
 import { generateSuggestions } from './designSuggestions.js'
@@ -7,6 +9,7 @@ import { readStore, writeStore } from './shared'
 const MOODS = ['modern', 'dynamic', 'classic', 'minimal', 'geometric', 'bold']
 
 export function DesignSuggestions({ product, currentConfig, onApply, onClose }) {
+  const dialog = useDialogFocus(onClose)
   const [prompt, setPrompt] = useState('')
   const [style, setStyle] = useState('modern')
   const [primary, setPrimary] = useState('')
@@ -38,12 +41,12 @@ export function DesignSuggestions({ product, currentConfig, onApply, onClose }) 
   }
 
   return (
-    <div className="p2j-overlay kf-sug-overlay" role="dialog" aria-modal="true" aria-label="Design suggestions">
+    <div className="p2j-overlay kf-sug-overlay" ref={dialog} tabIndex={-1} role="dialog" aria-modal="true" aria-label="Design suggestions">
       <header className="p2j-head">
         <Sparkles size={22} />
-        <h2>Design ideas</h2>
+        <h2>{t('Design ideas')}</h2>
         <span className="kf-rule-badge">Rule-based suggestions &middot; Local engine</span>
-        <button type="button" className="p2j-close" onClick={onClose} aria-label="Close"><X size={20} /></button>
+        <button type="button" className="p2j-close" onClick={onClose} aria-label={t('Close')}><X size={20} /></button>
       </header>
       <div className="kf-sug-body">
         <form className="kf-sug-form" onSubmit={e => { e.preventDefault(); setSeed(s => s + 1) }}>
@@ -64,7 +67,7 @@ export function DesignSuggestions({ product, currentConfig, onApply, onClose }) 
               </select>
             </label>
             <label>
-              Team name
+              {t('Team name')}
               <input type="text" maxLength={36} value={team} onChange={e => setTeam(e.target.value)} placeholder="Optional" />
             </label>
           </div>
@@ -73,21 +76,21 @@ export function DesignSuggestions({ product, currentConfig, onApply, onClose }) 
               Base colour (optional)
               <div style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
                 <input type="color" value={primary || '#101d39'} onChange={e => setPrimary(e.target.value)} />
-                {primary && <button type="button" onClick={() => setPrimary('')}>Auto</button>}
+                {primary && <button type="button" onClick={() => setPrimary('')}>{t("Auto")}</button>}
               </div>
             </label>
             <label className="kfrow">
               Accent colour (optional)
               <div style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
                 <input type="color" value={accent || '#ffc600'} onChange={e => setAccent(e.target.value)} />
-                {accent && <button type="button" onClick={() => setAccent('')}>Auto</button>}
+                {accent && <button type="button" onClick={() => setAccent('')}>{t("Auto")}</button>}
               </div>
             </label>
           </div>
           <button type="submit" className="button outline">
             <RefreshCw size={16} /> Regenerate alternatives
           </button>
-          <small>Suggestions are computed locally from KITFORGE’s colour-harmony rules and pattern library. No external AI API is called.</small>
+          <small>{t("Suggestions are computed locally from KITFORGE\u2019s colour-harmony rules and pattern library. No external AI API is called.")}</small>
         </form>
 
         <div className="kf-sug-grid">

@@ -89,16 +89,23 @@ Patterns opens a visual library of thirty original designs. Choose the front or 
 
 Admins can assign bundled model families and catalogue palettes alongside prices and availability. Asset creation, supported geometry and professional-model replacement are documented in ASSETS.md. The evidence folder contains screen captures and the verification notes.
 
-## Extract V3 with PowerShell
+## Demo deployment
 
-Run these commands in the folder that contains the downloaded ZIP.
+The Render container starts in demo-only mode. Demo checkout records a simulated order and does not initiate a charge. The payment provider routes stay disabled even if the environment contains provider credentials.
+
+## Release verification
+
+Run from the project root in PowerShell.
 
 ```powershell
-Expand-Archive .\KITFORGE-FINAL-V3.zip -DestinationPath .\KitforgeV3
-cd .\KitforgeV3\KITFORGE
-code .
+.\.venv\Scripts\python.exe phase03-studio/test_backend.py
+python tools/smoke_api.py
+npm.cmd run build -- --outDir .release-check/dist
+python phase03-studio/qa_e2e.py
 ```
 
-Follow the two-terminal setup above. On Windows you can use `npm.cmd ci` and `npm.cmd run dev`. The catalogue and demo products are initialized automatically. To open the dashboard after configuring the admin account, run `Start-Process http://127.0.0.1:5173/admin`.
+The API and browser release checks use synthetic records and temporary SQLite. The browser test uses system Python with Playwright and installed Chromium. The API smoke script requires httpx. Install tools/requirements-test.txt into the Python environment used for these tools. The Razorpay smoke test uses mocks.
 
-In the studio, choose a design thumbnail, then adjust the colours, patterns, gradient, construction or personalization. Drag a logo on the placement panel to adjust its position. Switch between pieces of the same sport to keep separate drafts during your session. Save and add each priced item to the bag individually.
+Render builds Dockerfile and serves the bundled frontend and API together. Configure persistent order storage and a persistent JWT secret in Render. Keep live keys outside the repository. Confirm the release gates in PROJECT_HANDOFF.md before deploying or enabling payments. In Admin, Check refund status with Razorpay reconciles an existing provider refund after the operator processes it in the provider dashboard.
+
+To roll back after a deploy, redeploy the last verified Render release. Preserve persistent data and compare schema changes before rollback. Keep historical folders and large Blender sources in local recovery storage.

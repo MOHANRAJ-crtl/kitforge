@@ -1,9 +1,11 @@
+import {t} from './language'
+import {Orders,EventLog} from './Tracking'
 import PatternAdmin from './patternAdmin'
 import AdminDashboard from './AdminDashboard'
 import { useEffect, useRef, useState } from 'react'
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { ArrowRight, CheckCircle2, Package, Trash2 } from 'lucide-react'
-import { api, money, productArt } from './shared'
+import { api, money, productArt,readStore,writeStore } from './shared'
 import { openPayment } from './payment'
 
 export function SignIn({ session, setSession }) {
@@ -36,7 +38,7 @@ export function SignIn({ session, setSession }) {
   return (
     <main className="section interior">
       <div className="form-card">
-        <h1>{create ? 'Create an account.' : 'Sign in.'}</h1>
+        <h1>{t(create ? 'Create an account.' : 'Sign in.')}</h1>
         {session ? (
           <>
             <p>You’re signed in as {session.user.name}.</p>
@@ -49,7 +51,7 @@ export function SignIn({ session, setSession }) {
             <form className="stack" onSubmit={submit}>
               {create && (
                 <label>
-                  Name
+                  {t('Name')}
                   <input
                     name="name"
                     autoComplete="name"
@@ -59,7 +61,7 @@ export function SignIn({ session, setSession }) {
                 </label>
               )}
               <label>
-                Email
+                {t('Email')}
                 <input
                   name="email"
                   type="email"
@@ -68,7 +70,7 @@ export function SignIn({ session, setSession }) {
                 />
               </label>
               <label>
-                Password
+                {t('Password')}
                 <input
                   name="password"
                   type="password"
@@ -82,7 +84,7 @@ export function SignIn({ session, setSession }) {
                 {error}
               </p>
               <button className="button lime" disabled={busy}>
-                {create ? 'Create account' : 'Sign in'} <ArrowRight size={17} />
+                {t(create ? 'Create account' : 'Sign in')} <ArrowRight size={17} />
               </button>
             </form>
             <button
@@ -141,30 +143,44 @@ export function Account({ session, setSession }) {
     error,
     loading,
   } = useResource(session ? '/orders' : null, session)
+  const [message,notify]=useState('')
+  const [read,mark]=useState(()=>readStore('updates:'+session?.user.email,{}))
+  const updates=(orders||[]).filter(o=>o.events?.length&&read[o.id]!==o.version)
+
   const designs = useResource(session ? '/designs' : null, session)
   if (!session) return <SignInPrompt next="/account" />
   return (
     <main className="section interior">
       <div className="row-title">
         <div>
-          <h1>Your account.</h1>
+          <h1>{t('Your account.')}</h1>
           <p>
             {session.user.name} · {session.user.email}
           </p>
         </div>
         <button className="button outline" onClick={() => setSession(null)}>
-          Sign out
+          {t('Sign out')}
         </button>
       </div>
+      {updates.length>0&&<section className="form-card stack">
+        <h2>{t('Notifications')}</h2>
+        {updates.map(o=><Link key={o.id} to={'/orders/'+o.id}>{o.id} &middot; {t(o.status)} &middot; {new Date(o.events.at(-1).at).toLocaleString(document.documentElement.lang+'-IN')}</Link>)}
+        <button className="button outline" onClick={()=>{
+          const next={...read,...Object.fromEntries(updates.map(o=>[o.id,o.version]))}
+          try{writeStore('updates:'+session.user.email,next);mark(next)}catch(e){notify(e.message)}
+        }}>{t('Mark as read')}</button>
+      </section>}
       <div className="account-links">
+        <button className="button outline" onClick={async()=>{try{await api('/preferences',{method:'PUT',body:{address:null}},session);notify('Saved address cleared.')}catch(e){notify(e.message)}}}>{t('Clear saved address')}</button>
+        <span role="status">{message}</span>
         <Link className="button outline" to="/wishlist">
-          Wishlist
+          {t('Wishlist')}
         </Link>
         <Link className="button outline" to="/polls">
-          Team polls
+          {t('Team polls')}
         </Link>
         <Link className="button outline" to="/tracking">
-          Order tracking
+          {t('Order tracking')}
         </Link>
         {session.user.role === 'admin' && (
           <Link className="button lime" to="/admin">
@@ -173,26 +189,16 @@ export function Account({ session, setSession }) {
         )}
       </div>
       <section className="directory-group">
-        <h2>Orders</h2>
+        <h2>{t('Orders')}</h2>
         {loading && <p>Loading orders…</p>}
         {error && <p className="error">{error}</p>}
         {orders?.length === 0 && (
           <p className="empty">You haven’t placed any orders.</p>
         )}
-        {orders?.map((o) => (
-          <Link className="order-row" key={o.id} to={`/orders/${o.id}`}>
-            <Package size={21} />
-            <span>
-              <strong>{o.id}</strong>
-              <small>{new Date(o.created).toLocaleDateString('en-IN')}</small>
-            </span>
-            <span className="pill">{o.status}</span>
-            <strong>{money(o.total)}</strong>
-          </Link>
-        ))}
+        {orders?.length>0&&<Orders orders={orders}/>}
       </section>
       <section className="directory-group">
-        <h2>Saved designs</h2>
+        <h2>{t('Saved designs')}</h2>
         {designs.loading && <p>Loading designs…</p>}
         {designs.error && <p className="error">{designs.error}</p>}
         {designs.data?.length === 0 && (
@@ -225,7 +231,7 @@ function totals(items, products) {
 function Summary({ total, subtotal, fee, children }) {
   return (
     <aside className="summary">
-      <h2>Order summary</h2>
+      <h2>{t('Order summary')}</h2>
       <div>
         <span>Subtotal</span>
         <strong>{money(subtotal)}</strong>
@@ -256,10 +262,10 @@ export function Cart({ cart, setCart, products }) {
   }
   return (
     <main className="section interior">
-      <h1>Shopping bag.</h1>
+      <h1>{t('Shopping bag.')}</h1>
       {!cart.length ? (
         <div className="empty">
-          <p>Your bag is empty.</p>
+          <p>{t('Your bag is empty.')}</p>
           <Link className="button lime" to="/shop">
             Explore teamwear <ArrowRight size={17} />
           </Link>
@@ -291,13 +297,13 @@ export function Cart({ cart, setCart, products }) {
                         : item.size}
                     </p>
                     {item.design&&<p>{item.design.name} {item.design.number}</p>}
-                      {item.localOnly&&<p>Local preview only &middot; Advanced styling requires order support.</p>}
+
                       {p && <p>{money(p.price)} per item</p>}
                     {item.players?.length ? (
                       <small>{item.quantity} items</small>
                     ) : (
                       <label>
-                        Quantity
+                        {t('Quantity')}
                         <input
                           type="number"
                           min="1"
@@ -337,7 +343,7 @@ export function Cart({ cart, setCart, products }) {
               <p className="error">Remove unavailable items to check out.</p>
             ) : (
               <Link to="/checkout" className="button lime">
-                Checkout <ArrowRight size={18} />
+                {t('Checkout')} <ArrowRight size={18} />
               </Link>
             )}
           </Summary>
@@ -350,14 +356,16 @@ export function Checkout({ cart, setCart, session, products, paymentMode }) {
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const request = useRef(null)
+  const [remember,setRemember]=useState(false)
+  const prefs=useResource(session?'/preferences':null,session)
   const payOnline = paymentMode === 'razorpay'
   const navigate = useNavigate()
-  if(cart.some(item=>item.localOnly))return <main className="section interior">Advanced local designs cannot be submitted yet. <Link to="/cart">Return to cart</Link></main>
+
   if (!session) return <SignInPrompt next="/checkout" />
   if (!cart.length)
     return (
       <main className="section interior">
-        <h1>Your bag is empty.</h1>
+        <h1>{t('Your bag is empty.')}</h1>
         <Link className="button lime" to="/shop">
           Shop teamwear
         </Link>
@@ -370,6 +378,7 @@ export function Checkout({ cart, setCart, session, products, paymentMode }) {
     setError('')
     try {
       const shipping = Object.fromEntries(new FormData(e.currentTarget))
+      if(remember)await api('/preferences',{method:'PUT',body:{address:shipping}},session)
       const fingerprint = JSON.stringify([
         session.user.email,
         ...cart.map(({ key, quantity }) => [key, quantity]),
@@ -394,7 +403,7 @@ export function Checkout({ cart, setCart, session, products, paymentMode }) {
       }
       const body = {
         shipping,
-        items: cart.map(({ key, ...item }) => item),
+        items: cart.map(({ key, localOnly, ...item }) => item),
         requestId: request.current.id,
       }
       let orderId
@@ -431,12 +440,17 @@ export function Checkout({ cart, setCart, session, products, paymentMode }) {
   }
   return (
     <main className="section interior">
-      <h1>Checkout.</h1>
+      <h1>{t('Checkout.')}</h1>
       <div className="commerce-grid">
         <form className="form-card stack" id="checkout" onSubmit={submit}>
-          <h2>Delivery details</h2>
+          <h2>{t('Delivery details')}</h2>
+          {prefs.data?.address&&<button type="button" className="button outline" onClick={e=>{
+            const form=e.currentTarget.form
+            for(const [k,v] of Object.entries(prefs.data.address))form.elements.namedItem(k).value=v
+          }}>{t('Use saved address')}</button>}
+          <label><input type="checkbox" checked={remember} onChange={e=>setRemember(e.target.checked)}/> {t('Save this address to my account at checkout')}</label>
           <label>
-            Full name
+            {t('Full name')}
             <input
               name="name"
               defaultValue={session.user.name}
@@ -447,7 +461,7 @@ export function Checkout({ cart, setCart, session, products, paymentMode }) {
             />
           </label>
           <label>
-            Street address
+            {t('Street address')}
             <textarea
               name="address"
               required
@@ -458,7 +472,7 @@ export function Checkout({ cart, setCart, session, products, paymentMode }) {
           </label>
           <div className="choice">
             <label>
-              City
+              {t('City')}
               <input
                 name="city"
                 autoComplete="address-level2"
@@ -468,7 +482,7 @@ export function Checkout({ cart, setCart, session, products, paymentMode }) {
               />
             </label>
             <label>
-              State
+              {t('State')}
               <input
                 name="state"
                 autoComplete="address-level1"
@@ -480,7 +494,7 @@ export function Checkout({ cart, setCart, session, products, paymentMode }) {
           </div>
           <div className="choice">
             <label>
-              PIN code
+              {t('PIN code')}
               <input
                 name="pin"
                 inputMode="numeric"
@@ -491,7 +505,7 @@ export function Checkout({ cart, setCart, session, products, paymentMode }) {
               />
             </label>
             <label>
-              Mobile number
+              {t('Mobile number')}
               <input
                 name="phone"
                 inputMode="numeric"
@@ -510,14 +524,14 @@ export function Checkout({ cart, setCart, session, products, paymentMode }) {
           <p className="muted">
             {payOnline
               ? 'Pay securely with Razorpay.'
-              : 'Demo checkout. You won’t be charged.'}
+              : t('Demo checkout. No payment or shipment will occur.')}
           </p>
           <button className="button lime" form="checkout" disabled={busy}>
             {busy
               ? 'Processing…'
               : payOnline
                 ? 'Pay with Razorpay'
-                : 'Place demo order'}{' '}
+                : t('Place demo order')}{' '}
             <ArrowRight size={17} />
           </button>
         </Summary>
@@ -530,7 +544,7 @@ export function Tracking() {
   return (
     <main className="section interior">
       <div className="form-card">
-        <h1>Order tracking.</h1>
+        <h1>{t('Order tracking.')}</h1>
         <form
           className="stack"
           onSubmit={(e) => {
@@ -541,7 +555,7 @@ export function Tracking() {
           }}
         >
           <label>
-            Order ID
+            {t('Order ID')}
             <input name="order" required maxLength="60" />
           </label>
           <button className="button lime">
@@ -566,7 +580,9 @@ function downloadSpecification(orderId, item, index) {
   }).click()
   setTimeout(() => URL.revokeObjectURL(url), 1000)
 }
-export function Order({ session, carrierTracking }) {
+export function Order({ session, carrierTracking, add }) {
+  const navigate=useNavigate()
+  const [problem,setProblem]=useState('')
   const { id } = useParams()
   const [params] = useSearchParams()
   const { data, error, loading } = useResource(
@@ -580,7 +596,7 @@ export function Order({ session, carrierTracking }) {
   if (!session) return <SignInPrompt next={`/orders/${id}`} />
   return (
     <main className="section interior">
-      <h1>{params.get('placed') ? 'Order placed.' : 'Order details.'}</h1>
+      <h1>{t(params.get('placed') ? 'Order placed.' : 'Order details.')}</h1>
       {loading && <p>Loading order…</p>}
       {error && <p className="error">{error}</p>}
       {data && (
@@ -589,8 +605,13 @@ export function Order({ session, carrierTracking }) {
             <h2>Order {data.id}</h2>
             <div className="pill">
               <CheckCircle2 size={16} />
-              {data.status}
+              {t(data.status)}
             </div>
+            <EventLog order={data}/>
+            <Link className="button outline" to="/info/contact">{t('Support')}</Link>
+            {data.supportEmail&&<a className="button outline" href={`mailto:${data.supportEmail}?subject=${encodeURIComponent('KITFORGE order '+data.id)}`}>
+              {t('Contact support')}
+            </a>}
             {data.tracking && (
               <p>
                 Tracking reference {data.tracking}
@@ -602,7 +623,11 @@ export function Order({ session, carrierTracking }) {
                 )}
               </p>
             )}
-            <p>{data.payment}</p>
+            <button className="button outline" onClick={()=>{
+              try{add(data.items.map(({unitPrice,name,...line})=>line));navigate('/cart')}
+              catch(e){setProblem(e.message)}
+            }}>{t('Reorder at current prices')}</button>
+            {problem&&<p role="alert">{problem}</p>}
             <div className="order-items">
               {data.items.map((item, i) => (
                 <details key={i}>
@@ -634,7 +659,7 @@ export function Order({ session, carrierTracking }) {
                       className="button outline"
                       onClick={() => downloadSpecification(data.id, item, i)}
                     >
-                      Download design settings
+                      {t('Download design settings')}
                     </button>
                   )}
                 </details>
@@ -692,7 +717,7 @@ export function Bulk({ sports, session }) {
           <input name="team" required minLength="2" maxLength="100" />
         </label>
         <label>
-          Email
+          {t('Email')}
           <input
             name="email"
             type="email"

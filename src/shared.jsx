@@ -1,11 +1,12 @@
+import {t} from './language'
 import { Link } from 'react-router-dom'
 import { ArrowUpRight, Heart, Shirt } from 'lucide-react'
 
-export const money = (value) =>
-  new Intl.NumberFormat('en-IN', {
+export const money = (value, fractionDigits = 0) =>
+  new Intl.NumberFormat(document.documentElement.lang+'-IN', {
     style: 'currency',
     currency: 'INR',
-    maximumFractionDigits: 0,
+    maximumFractionDigits: fractionDigits,
   }).format(value)
 export function readStore(key, fallback) {
   try {
@@ -41,7 +42,7 @@ export async function api(path, { method = 'GET', body } = {}, session) {
     const detail = data?.detail
     throw new Error(
       typeof detail === 'string'
-        ? detail
+        ? t(detail)
         : Array.isArray(detail)
           ? detail.map((x) => `${x.loc.at(-1)} ${x.msg}`).join('. ')
           : 'The KITFORGE server is unavailable. Try again.',
@@ -121,7 +122,7 @@ export function ProductCard({ p, wishlist, toggle }) {
           </div>
         </div>
         <Link className="button outline" to={`/studio/${p.id}`}>
-          Customize Now <ArrowUpRight size={16} />
+          {t('Customize Now')} <ArrowUpRight size={16} />
         </Link>
       </div>
     </article>

@@ -6,3 +6,11 @@ dist
 **/.env.*
 **/*.sqlite3*
 **/*.db
+
+.release-check
+.playwright-mcp
+backups
+evidence
+phase0*
+references
+**/__pycache__

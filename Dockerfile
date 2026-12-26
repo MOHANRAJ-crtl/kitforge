@@ -13,4 +13,4 @@ COPY backend/requirements.txt backend/constraints.txt ./
 RUN pip install --no-cache-dir -r requirements.txt
 COPY backend/*.py ./backend/
 COPY --from=frontend /app/dist ./dist
-CMD ["sh", "-c", "exec python -m uvicorn --app-dir backend serve:app --host 0.0.0.0 --port ${PORT:-10000}"]
+CMD ["sh", "-c", "export KITFORGE_ENABLE_LIVE_PAYMENTS=0; exec python -m uvicorn --app-dir backend serve:app --host 0.0.0.0 --port ${PORT:-10000}"]

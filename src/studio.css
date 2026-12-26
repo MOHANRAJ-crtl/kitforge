@@ -210,3 +210,6 @@
   .p2j-steps{display:none}
 }
 
+.kfdesk .camera button:nth-child(3){margin:0;border:1px solid #ccc}
+@media(max-width:740px){.kfdesk .camera{max-width:100%;gap:1px}.kfdesk .camera button{padding:0 4px;font-size:12px}}
+@media(max-width:374px){.kfdesk .camera{flex-wrap:wrap;justify-content:center;max-width:98%}.kfdesk .camera button{min-width:44px}}

@@ -1,3 +1,5 @@
+import {useDialogFocus} from './useDialogFocus'
+import {t} from './language'
 import { useState, useRef } from 'react'
 import { ArrowLeft, ArrowRight, Check, Crop, ImagePlus, RefreshCw, RotateCw, ShieldAlert, Sparkles, Upload, X } from 'lucide-react'
 import { GarmentViewport } from './garment'
@@ -8,6 +10,7 @@ import { analyzeJerseyPhoto, buildConfigFromAnalysis, sanitizeImageFile } from '
 const STEPS = ['Upload', 'Prepare', 'Review', 'Customise']
 
 export function PhotoToJersey({ product, currentConfig, session, onApply, onClose }) {
+  const dialog = useDialogFocus(onClose)
   const [step, setStep] = useState(0) // 0=Upload, 1=Prepare, 2=Review
   const [frontRaw, setFrontRaw] = useState(null)
   const [backRaw, setBackRaw] = useState(null)
@@ -94,21 +97,21 @@ export function PhotoToJersey({ product, currentConfig, session, onApply, onClos
   const previewConfig = mergedFront ? buildConfigFromAnalysis(currentConfig, mergedFront, backResult, backMode, includeLogo) : currentConfig
 
   return (
-    <div className="p2j-overlay" role="dialog" aria-modal="true" aria-label="Photo to Jersey">
+    <div className="p2j-overlay" ref={dialog} tabIndex={-1} role="dialog" aria-modal="true" aria-label={t('Photo to Jersey')}>
       <header className="p2j-head">
         <button type="button" className="p2j-back" onClick={onClose} aria-label="Back to designer">
           <ArrowLeft size={20} />
         </button>
-        <h2>Photo to Jersey</h2>
+        <h2>{t('Photo to Jersey')}</h2>
         <ol className="p2j-steps">
           {STEPS.map((name, i) => (
             <li key={name} className={i < step ? 'done' : i === step ? 'active' : ''}>
               <span>{i < step ? <Check size={14} strokeWidth={3} /> : i + 1}</span>
-              {name}
+              {t(name)}
             </li>
           ))}
         </ol>
-        <button type="button" className="p2j-close" onClick={onClose} aria-label="Close"><X size={20} /></button>
+        <button type="button" className="p2j-close" onClick={onClose} aria-label={t('Close')}><X size={20} /></button>
       </header>
 
       <input ref={frontInput} hidden type="file" accept="image/jpeg,image/png,image/webp" onChange={e => { handleFile(e.target.files?.[0], 'front'); e.target.value = '' }} />
@@ -124,29 +127,29 @@ export function PhotoToJersey({ product, currentConfig, session, onApply, onClos
             onDrop={e => { e.preventDefault(); handleFile(e.dataTransfer.files?.[0], 'front') }}
           >
             <ImagePlus size={44} strokeWidth={1.6} />
-            <h3>Upload a jersey photograph</h3>
-            <p>Analysed locally in your browser. Photos are never uploaded to external servers and EXIF metadata is stripped automatically.</p>
+            <h3>{t('Upload a jersey photograph')}</h3>
+            <p>{t("Analysed locally in your browser. Photos are never uploaded to external servers and EXIF metadata is stripped automatically.")}</p>
             <div className="p2j-upload-btns">
               <button type="button" className="button lime" onClick={() => frontInput.current.click()}>
-                <Upload size={17} /> Choose front photo
+                <Upload size={17} /> {t('Choose front photo')}
               </button>
               <button type="button" className="button outline" onClick={() => backInput.current.click()}>
-                {backRaw ? 'Back photo ready ✓' : 'Optional: Add back photo'}
+                {backRaw ? 'Back photo ready ✓' : t('Optional: Add back photo')}
               </button>
             </div>
-            <small>JPEG, PNG or WebP · max 10 MB</small>
+            <small>{t("JPEG, PNG or WebP \u00b7 max 10 MB")}</small>
           </div>
           <div className="p2j-tips">
-            <strong>For the most accurate reconstruction</strong>
+            <strong>{t("For the most accurate reconstruction")}</strong>
             <ul>
-              <li>Even lighting without heavy shadows</li>
-              <li>Full jersey visible, flat or on a hanger</li>
-              <li>Contrasting plain background</li>
-              <li>Straight-on camera angle</li>
+              <li>{t("Even lighting without heavy shadows")}</li>
+              <li>{t("Full jersey visible, flat or on a hanger")}</li>
+              <li>{t("Contrasting plain background")}</li>
+              <li>{t("Straight-on camera angle")}</li>
             </ul>
             <label className="p2j-consent">
               <input type="checkbox" checked={consent} onChange={e => setConsent(e.target.checked)} />
-              <span>I confirm I have permission to use this jersey design for customization.</span>
+              <span>{t("I confirm I have permission to use this jersey design for customization.")}</span>
             </label>
           </div>
         </div>
@@ -166,8 +169,8 @@ export function PhotoToJersey({ product, currentConfig, session, onApply, onClos
             />
           </div>
           <div className="p2j-prepare-controls">
-            <h3>Prepare image</h3>
-            <p>Adjust crop tightly around the jersey so background pixels don’t skew colour extraction.</p>
+            <h3>{t('Prepare image')}</h3>
+            <p>{t("Adjust crop tightly around the jersey so background pixels don\u2019t skew colour extraction.")}</p>
             <label>Crop horizontal margin ({Math.round(crop.x * 100)}%)
               <input type="range" min="0" max="0.25" step="0.01" value={crop.x} onChange={e => { const x = +e.target.value; setCrop(c => ({ ...c, x, w: Math.max(0.4, 1 - x * 2) })) }} />
             </label>
@@ -175,16 +178,16 @@ export function PhotoToJersey({ product, currentConfig, session, onApply, onClos
               <input type="range" min="0" max="0.25" step="0.01" value={crop.y} onChange={e => { const y = +e.target.value; setCrop(c => ({ ...c, y, h: Math.max(0.4, 1 - y * 2) })) }} />
             </label>
             <div className="p2j-row-btns">
-              <button type="button" onClick={() => setRotate(r => (r + 90) % 360)}><RotateCw size={16} /> Rotate 90°</button>
-              <button type="button" onClick={() => setFlipX(v => !v)}><Crop size={16} /> Flip</button>
-              <button type="button" onClick={() => frontInput.current.click()}><RefreshCw size={16} /> Replace</button>
+              <button type="button" onClick={() => setRotate(r => (r + 90) % 360)}><RotateCw size={16} /> {t("Rotate 90\u00b0")}</button>
+              <button type="button" onClick={() => setFlipX(v => !v)}><Crop size={16} /> {t("Flip")}</button>
+              <button type="button" onClick={() => frontInput.current.click()}><RefreshCw size={16} /> {t('Replace')}</button>
             </div>
             <label className="p2j-consent">
               <input type="checkbox" checked={consent} onChange={e => setConsent(e.target.checked)} />
-              <span>I confirm I have permission to use this design.</span>
+              <span>{t("I confirm I have permission to use this design.")}</span>
             </label>
             <button type="button" className="button lime" disabled={busy} onClick={runAnalysis}>
-              <Sparkles size={17} /> {busy ? 'Analysing image…' : 'Analyse & reconstruct'}
+              <Sparkles size={17} /> {busy ? t('Analysing image\u2026') : t('Analyse & reconstruct')}
             </button>
           </div>
         </div>
@@ -195,10 +198,10 @@ export function PhotoToJersey({ product, currentConfig, session, onApply, onClos
           <div className="p2j-compare">
             <section className="p2j-card">
               <div className="p2j-card-head">
-                <strong>Your photo</strong>
+                <strong>{t('Your photo')}</strong>
                 <div>
-                  <button type="button" onClick={() => setStep(1)}><Crop size={15} /> Crop</button>
-                  <button type="button" onClick={() => frontInput.current.click()}><RefreshCw size={15} /> Replace</button>
+                  <button type="button" onClick={() => setStep(1)}><Crop size={15} /> {t('Crop')}</button>
+                  <button type="button" onClick={() => frontInput.current.click()}><RefreshCw size={15} /> {t('Replace')}</button>
                 </div>
               </div>
               <div className="p2j-card-body">
@@ -208,7 +211,7 @@ export function PhotoToJersey({ product, currentConfig, session, onApply, onClos
             </section>
             <section className="p2j-card">
               <div className="p2j-card-head">
-                <strong>Editable 3D preview</strong>
+                <strong>{t('Editable 3D preview')}</strong>
                 <div className="p2j-view-switch">
                   {['Front', 'Back'].map(v => (
                     <button key={v} type="button" aria-pressed={view.name === v} onClick={() => setView({ name: v })}>{v}</button>
@@ -223,7 +226,7 @@ export function PhotoToJersey({ product, currentConfig, session, onApply, onClos
 
           <div className="p2j-summary">
             <div className="p2j-palette">
-              <strong>Detected colours</strong>
+              <strong>{t('Detected colours')}</strong>
               {['primary', 'secondary', 'accent', 'collar'].map(key => (
                 <label key={key} title={`Edit ${key} colour`}>
                   <input
@@ -236,7 +239,7 @@ export function PhotoToJersey({ product, currentConfig, session, onApply, onClos
               ))}
             </div>
             <label className="p2j-pattern-pick">
-              <span>Pattern</span>
+              <span>{t('Pattern')}</span>
               <select value={overridePattern} onChange={e => setOverridePattern(e.target.value)}>
                 {allPatterns.map(p => <option key={p} value={p}>{p}</option>)}
               </select>
@@ -244,15 +247,15 @@ export function PhotoToJersey({ product, currentConfig, session, onApply, onClos
             {!backResult ? (
               <div className="p2j-back-warn">
                 <ShieldAlert size={16} />
-                <span>Back not visible in photo</span>
-                <button type="button" onClick={() => backInput.current.click()}>Add back photo</button>
+                <span>{t('Back not visible in photo')}</span>
+                <button type="button" onClick={() => backInput.current.click()}>{t('Add back photo')}</button>
                 <select aria-label="Back panel strategy" value={backMode} onChange={e => setBackMode(e.target.value)}>
-                  <option value="copy-front">Copy front styling</option>
-                  <option value="plain">Plain back</option>
+                  <option value="copy-front">{t('Copy front styling')}</option>
+                  <option value="plain">{t('Plain back')}</option>
                 </select>
               </div>
             ) : (
-              <span className="p2j-ok">Back photo analysed ✓</span>
+              <span className="p2j-ok">{t("Back photo analysed \u2713")}</span>
             )}
             {frontResult.logoCandidate && (
               <label className="p2j-logo-opt">
@@ -271,13 +274,13 @@ export function PhotoToJersey({ product, currentConfig, session, onApply, onClos
           )}
 
           <footer className="p2j-foot">
-            <small>Every reconstructed colour, pattern and panel stays editable. Undo reverts to your previous design.</small>
+            <small>{t("Every reconstructed colour, pattern and panel stays editable. Undo reverts to your previous design.")}</small>
             <button
               type="button"
               className="button lime"
               onClick={() => onApply(previewConfig)}
             >
-              Continue to designer <ArrowRight size={18} />
+              {t('Continue to designer')} <ArrowRight size={18} />
             </button>
           </footer>
         </div>

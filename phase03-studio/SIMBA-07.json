@@ -1,0 +1,60 @@
+{
+  "title": "SIMBA 07",
+  "product": "cricket-2",
+  "config": {
+    "family": "jersey",
+    "primary": "#2356ac",
+    "secondary": "#142956",
+    "accent": "#ffffff",
+    "collar": "#16468b",
+    "sleeve": "#192c57",
+    "cuff": "#142957",
+    "panel": "#142956",
+    "front": "Diagonal stripes",
+    "back": "Solid",
+    "frontInk": "#3974bf",
+    "name": "SIMBA",
+    "number": "07",
+    "textY": 0.295,
+    "logos": [
+      {
+        "side": "front",
+        "src": "data:image/png;base64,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",
+        "x": 0.69,
+        "y": 0.27,
+        "size": 0.152,
+        "rotation": 0
+      }
+    ],
+    "zones": {
+      "left sleeve": {
+        "base": "#069c93",
+        "ink": "#ffffff",
+        "scale": 1,
+        "angle": 0,
+        "pattern": "Solid"
+      },
+      "right sleeve": {
+        "base": "#e55535",
+        "ink": "#ffffff",
+        "scale": 1,
+        "angle": 0,
+        "pattern": "Solid"
+      },
+      "collar": {
+        "base": "#f0c447",
+        "ink": "#ffffff",
+        "scale": 1,
+        "angle": 0,
+        "pattern": "Solid"
+      },
+      "back": {
+        "base": "#142956",
+        "ink": "#ffffff",
+        "scale": 1,
+        "angle": 0,
+        "pattern": "Solid"
+      }
+    }
+  }
+}

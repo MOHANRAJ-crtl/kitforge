@@ -1,3 +1,4 @@
+import {t} from './language'
 import BrandHero from './BrandHero'
 import {Inspiration,campaigns} from './editorial'
 import { useState, useEffect } from 'react'
@@ -120,7 +121,7 @@ export function Home({ sports, products, ...card }) {
       <Inspiration product={products.find(x=>x.id==="football-2")}/>
       <section className="section sports-section">
         <p className="eyebrow">Built for every game</p>
-        <h2>Find your sport.</h2>
+        <h2>{t('Find your sport.')}</h2>
         <p className="section-intro">Your sport. Your team. Your identity.</p>
         <div className="sport-grid">
           {collection.map((s) => (
@@ -134,7 +135,7 @@ export function Home({ sports, products, ...card }) {
         </div>
       </section>
       <section className="section white">
-        <h2>Trending jersey designs.</h2>
+        <h2>{t('Trending jersey designs.')}</h2>
         <p className="section-intro">Choose a design. Make it yours.</p>
         <div className="product-grid">
           {trending.map((p) => (
@@ -144,7 +145,7 @@ export function Home({ sports, products, ...card }) {
       </section>
       <Campaign />
       <section className="section">
-        <h2>How customization works.</h2>
+        <h2>{t('How customization works.')}</h2>
         <div className="step-grid">
           {steps.map(([Icon, title]) => (
             <motion.div key={title} initial={reduced?false:{opacity:0,y:20}} whileInView={{opacity:1,y:0}} viewport={{once:true}} transition={{duration:0.5}}><Icon size={28}/><strong>{title}</strong></motion.div>
@@ -166,7 +167,7 @@ export function Home({ sports, products, ...card }) {
       </section>
       <section className="section split white">
         <div>
-          <h2>Team and bulk orders.</h2>
+          <h2>{t('Team and bulk orders.')}</h2>
           <p className="section-intro">
             Kits for schools, academies, clubs, companies and tournament teams.
           </p>
@@ -175,7 +176,7 @@ export function Home({ sports, products, ...card }) {
           </Link>
         </div>
         <div>
-          <h2>Why KITFORGE?</h2>
+          <h2>{t('Why KITFORGE?')}</h2>
           <ul className="tick-list">
             {[
               'Customize colours, patterns and logos in 3D',
@@ -193,7 +194,7 @@ export function Home({ sports, products, ...card }) {
       <section className="section faq">
         <div>
           <CircleHelp />
-          <h2>Frequently asked questions.</h2>
+          <h2>{t('Frequently asked questions.')}</h2>
         </div>
         <div>
           {faq.map(([q, a]) => (
@@ -229,7 +230,7 @@ export function Sports({ sports }) {
   return (
     <main className="section interior">
       <Breadcrumb items={[['Sports']]} />
-      <h1>Find your sport.</h1>
+      <h1>{t('Find your sport.')}</h1>
       <p className="section-intro">
         Browse teamwear across 48 sports and activities.
       </p>
@@ -562,7 +563,7 @@ export function Product({ p, products, wishlist, toggle, add }) {
           <form className="stack" onSubmit={submit}>
             <div className="choice">
               <label>
-                Fit
+                {t('Fit')}
                 <select value={fit} onChange={(e) => setFit(e.target.value)}>
                   {p.fits.map((x) => (
                     <option key={x}>{x}</option>
@@ -570,7 +571,7 @@ export function Product({ p, products, wishlist, toggle, add }) {
                 </select>
               </label>
               <label>
-                Size
+                {t('Size')}
                 <select
                   value={size}
                   required
@@ -583,7 +584,7 @@ export function Product({ p, products, wishlist, toggle, add }) {
                 </select>
               </label>
               <label>
-                Quantity
+                {t('Quantity')}
                 <input
                   type="number"
                   value={quantity}
@@ -595,7 +596,7 @@ export function Product({ p, products, wishlist, toggle, add }) {
               </label>
             </div>
             <details>
-              <summary>Size guide</summary>
+              <summary>{t('Size guide')}</summary>
               <p>
                 Demo{' '}
                 {['shorts', 'trousers', 'skirt'].includes(p.family) ? 'waist' : 'chest'}{' '}
@@ -642,9 +643,9 @@ export function Product({ p, products, wishlist, toggle, add }) {
                 className="button lime"
                 to={`/studio/${p.id}?${new URLSearchParams({color,fit,size,quantity})}`}
               >
-                Customize Now <ArrowUpRight size={18} />
+                {t('Customize Now')} <ArrowUpRight size={18} />
               </Link>
-              <button className="button outline">Add to Cart</button>
+              <button className="button outline">{t('Add to Cart')}</button>
               <button
                 type="button"
                 className="button outline icon-btn"
@@ -666,7 +667,7 @@ export function Product({ p, products, wishlist, toggle, add }) {
         </div>
       </div>
       <section className="directory-group">
-        <h2>Related products</h2>
+        <h2>{t('Related products')}</h2>
         <div className="product-grid">
           {products
             .filter((x) => x.sport === p.sport && x.id !== p.id)

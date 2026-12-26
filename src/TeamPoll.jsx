@@ -1,3 +1,4 @@
+import {t} from './language'
 import { useEffect, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import { ArrowRight, Check, Copy, Lock, Trash2, Trophy, Vote } from 'lucide-react'
@@ -32,9 +33,9 @@ export function PollList({ session }) {
   if (!session) {
     return (
       <main className="section interior">
-        <h1>Team polls.</h1>
-        <p className="section-intro">Sign in to create polls from your saved designs and share a voting link with your team.</p>
-        <Link className="button lime" to="/signin?next=/polls">Sign in to continue <ArrowRight size={17} /></Link>
+        <h1>{t('Team polls.')}</h1>
+        <p className="section-intro">{t("Sign in to create polls from your saved designs and share a voting link with your team.")}</p>
+        <Link className="button lime" to="/signin?next=/polls">{t('Sign in to continue')} <ArrowRight size={17} /></Link>
       </main>
     )
   }
@@ -86,19 +87,19 @@ export function PollList({ session }) {
 
   return (
     <main className="section interior">
-      <h1><Vote /> Team polls.</h1>
-      <p className="section-intro">Compare saved kit designs and let your squad vote before ordering.</p>
+      <h1><Vote /> {t('Team polls.')}</h1>
+      <p className="section-intro">{t("Compare saved kit designs and let your squad vote before ordering.")}</p>
       {message && <p role="alert" className="error">{message}</p>}
 
       <section className="poll-create form-card">
-        <h2>Create a new poll</h2>
+        <h2>{t('Create a new poll')}</h2>
         {designs.length < 2 ? (
           <p>Save at least two designs to your account in the <Link to="/studio">3D Designer</Link> to start a team poll.</p>
         ) : (
           <form className="stack" onSubmit={create}>
-            <label>Poll title<input required minLength={2} maxLength={90} value={title} onChange={e => setTitle(e.target.value)} placeholder="e.g. 2027 Home Kit Vote" /></label>
-            <label>Description (optional)<textarea maxLength={320} value={description} onChange={e => setDescription(e.target.value)} placeholder="Pick your favourite design before Friday." /></label>
-            <label>Closing date (optional)<input type="datetime-local" value={closesAt} onChange={e => setClosesAt(e.target.value)} /></label>
+            <label>{t('Poll title')}<input required minLength={2} maxLength={90} value={title} onChange={e => setTitle(e.target.value)} placeholder="e.g. 2027 Home Kit Vote" /></label>
+            <label>{t('Description (optional)')}<textarea maxLength={320} value={description} onChange={e => setDescription(e.target.value)} placeholder="Pick your favourite design before Friday." /></label>
+            <label>{t('Closing date (optional)')}<input type="datetime-local" value={closesAt} onChange={e => setClosesAt(e.target.value)} /></label>
             <fieldset>
               <legend>Select designs ({selected.length}/8)</legend>
               <div className="poll-pick-grid">
@@ -120,15 +121,15 @@ export function PollList({ session }) {
                 })}
               </div>
             </fieldset>
-            <button className="button lime" disabled={busy || selected.length < 2}>Create poll &amp; get link <ArrowRight size={17} /></button>
+            <button className="button lime" disabled={busy || selected.length < 2}>{t('Create poll & get link')} <ArrowRight size={17} /></button>
           </form>
         )}
       </section>
 
       <section className="directory-group">
-        <h2>Your polls</h2>
+        <h2>{t('Your polls')}</h2>
         {polls.length === 0 ? (
-          <p className="empty">You haven’t created any team polls yet.</p>
+          <p className="empty">{t("You haven\u2019t created any team polls yet.")}</p>
         ) : (
           <div className="admin-list">
             {polls.map(p => (
@@ -137,8 +138,8 @@ export function PollList({ session }) {
                   <Link to={`/poll/${p.id}`}><strong>{p.title}</strong></Link>
                   <small>{p.totalVotes} votes &middot; {p.closed ? 'Closed' : 'Open'}</small>
                 </div>
-                <Link className="button outline" to={`/poll/${p.id}`}>View results</Link>
-                <button type="button" className="icon-btn" aria-label="Delete poll" onClick={() => remove(p.id)}><Trash2 size={18} /></button>
+                <Link className="button outline" to={`/poll/${p.id}`}>{t("View results")}</Link>
+                <button type="button" className="icon-btn" aria-label={t("Delete poll")} onClick={() => remove(p.id)}><Trash2 size={18} /></button>
               </div>
             ))}
           </div>
@@ -158,7 +159,7 @@ export function PollView({ session }) {
   const navigate = useNavigate()
 
   useEffect(() => {
-    api(`/polls/${id}`).then(setPoll).catch(e => setError(e.message))
+    api(`/polls/${id}`,{},session).then(setPoll).catch(e => setError(e.message))
   }, [id])
 
   async function cast(optionId) {
@@ -169,7 +170,7 @@ export function PollView({ session }) {
         method: 'POST',
         body: { optionId, voterToken: getVoterToken() },
       })
-      setPoll(updated)
+      setPoll(old=>({...updated,canClose:old?.canClose}))
       setVoted(optionId)
       try { writeStore(`poll-voted:${id}`, optionId) } catch {}
     } catch (err) {
@@ -194,8 +195,8 @@ export function PollView({ session }) {
     navigate(`/studio/${opt.product}?winner=1`)
   }
 
-  if (error && !poll) return <main className="section interior"><h1>Poll unavailable.</h1><p className="error">{error}</p><Link className="button lime" to="/polls">Go to polls</Link></main>
-  if (!poll) return <main className="section interior"><p>Loading poll…</p></main>
+  if (error && !poll) return <main className="section interior"><h1>{t("Poll unavailable.")}</h1><p className="error">{error}</p><Link className="button lime" to="/polls">{t("Go to polls")}</Link></main>
+  if (!poll) return <main className="section interior"><p>{t("Loading poll\u2026")}</p></main>
 
   const shareUrl = `${window.location.origin}/poll/${poll.id}`
 
@@ -216,17 +217,17 @@ export function PollView({ session }) {
               navigator.clipboard?.writeText(shareUrl).then(() => { setCopied(true); setTimeout(() => setCopied(false), 2000) }).catch(() => {})
             }}
           >
-            <Copy size={16} /> {copied ? 'Link copied' : 'Copy link'}
+            <Copy size={16} /> {copied ? t('Link copied') : t('Copy link')}
           </button>
-          {session && !poll.closed && (
+          {poll.canClose && !poll.closed && (
             <button type="button" className="button outline" onClick={close}>
-              <Lock size={16} /> Close poll
+              <Lock size={16} /> {t('Close poll')}
             </button>
           )}
         </div>
       </div>
 
-      <p className="poll-disclaimer">Votes use an anonymous browser token to reduce duplicate voting. This is not verified identity voting.</p>
+      <p className="poll-disclaimer">{t("Votes use an anonymous browser token to reduce duplicate voting. This is not verified identity voting.")}</p>
       {error && <p role="alert" className="error">{error}</p>}
 
       <div className="poll-grid">
@@ -260,7 +261,7 @@ export function PollView({ session }) {
                     disabled={busy || poll.closed || !!voted}
                     onClick={() => cast(opt.id)}
                   >
-                    {isMine ? <><Check size={16} /> Voted</> : poll.closed ? 'Voting closed' : 'Vote'}
+                    {isMine ? <><Check size={16} /> {t('Voted')}</> : poll.closed ? t('Voting closed') : t('Vote')}
                   </button>
                   <button type="button" className="button outline" onClick={() => openWinner(opt)}>
                     Open in Designer

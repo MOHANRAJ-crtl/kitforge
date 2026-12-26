@@ -1,5 +1,6 @@
+import {t, Language} from './language'
 import '@fontsource/barlow-condensed/700.css'
-import { lazy, Suspense, useEffect, useState } from 'react'
+import { Component, lazy, Suspense, useEffect, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import {
   BrowserRouter,
@@ -37,6 +38,16 @@ import {
   Tracking,
 } from './commerce'
 
+class PageBoundary extends Component {
+  state={failed:false}
+  static getDerivedStateFromError(){return {failed:true}}
+  render(){
+    if(!this.state.failed)return this.props.children
+    return <main className="section interior" role="alert"><h2>Page unavailable</h2>
+      <p>Check your connection and reload to get the latest version.</p>
+      <button className="button lime" onClick={()=>location.reload()}>Reload</button></main>
+  }
+}
 const Studio = lazy(() => import('./studio'))
 const Render = lazy(() => import('./render'))
 const PollList = lazy(() => import('./TeamPoll').then(m => ({ default: m.PollList })))
@@ -75,32 +86,32 @@ function Nav({ sports, count }) {
           aria-label="Main navigation"
         >
           <NavLink className="design-link" to="/studio">
-            Design Your Kit
+            {t('Design Your Kit')}
           </NavLink>
           <button
             onClick={() => toggle('teamwear')}
             aria-expanded={menu === 'teamwear'}
           >
-            Teamwear <ChevronDown size={14} />
+            {t('Teamwear')} <ChevronDown size={14} />
           </button>
           <button
             onClick={() => toggle('sports')}
             aria-expanded={menu === 'sports'}
           >
-            Sports <ChevronDown size={14} />
+            {t('Sports')} <ChevronDown size={14} />
           </button>
-          <NavLink to="/shop">Shop</NavLink>
-          <NavLink to="/bulk">Bulk Orders</NavLink>
+          <NavLink to="/shop">{t('Shop')}</NavLink>
+          <NavLink to="/bulk">{t('Bulk Orders')}</NavLink>
         </nav>
-        <div className="nav-actions">
+        <div className="nav-actions"><Language/>
           <button
-            aria-label="Search"
+            aria-label={t('Search')}
             onClick={() => toggle('search')}
             aria-expanded={menu === 'search'}
           >
             <Search />
           </button>
-          <Link to="/account" aria-label="Account">
+          <Link to="/account" aria-label={t('Account')}>
             <UserRound />
           </Link>
           <Link
@@ -113,7 +124,7 @@ function Nav({ sports, count }) {
           </Link>
           <button
             className="mobile-menu"
-            aria-label="Menu"
+            aria-label={t('Menu')}
             onClick={() => toggle('mobile')}
             aria-expanded={menu === 'mobile'}
           >
@@ -141,7 +152,7 @@ function Nav({ sports, count }) {
               onChange={(e) => setQuery(e.target.value)}
             />
           </label>
-          <button className="button lime">Search</button>
+          <button className="button lime">{t('Search')}</button>
         </form>
       )}
       {menu === 'teamwear' && (
@@ -215,25 +226,25 @@ function Footer() {
           <p>Custom performance sportswear for athletes and teams.</p>
         </div>
         <div>
-          <strong>Shop</strong>
+          <strong>{t('Shop')}</strong>
           <Link to="/sports">Shop by sport</Link>
-          <Link to="/shop">Teamwear</Link>
+          <Link to="/shop">{t('Teamwear')}</Link>
           <Link to="/studio">3D Designer</Link>
-          <Link to="/bulk">Bulk Orders</Link>
+          <Link to="/bulk">{t('Bulk Orders')}</Link>
         </div>
         <div>
-          <strong>Support</strong>
-          <Link to="/tracking">Order tracking</Link>
-          <Link to="/info/contact">Contact</Link>
-          <Link to="/info/shipping">Shipping policy</Link>
-          <Link to="/info/returns">Return policy</Link>
+          <strong>{t('Support')}</strong>
+          <Link to="/tracking">{t('Order tracking')}</Link>
+          <Link to="/info/contact">{t('Contact')}</Link>
+          <Link to="/info/shipping">{t('Shipping policy')}</Link>
+          <Link to="/info/returns">{t('Return policy')}</Link>
         </div>
         <div>
           <strong>KITFORGE</strong>
-          <Link to="/info/about">About us</Link>
-          <Link to="/info/privacy">Privacy policy</Link>
-          <Link to="/info/terms">Terms and conditions</Link>
-          <Link to="/info/social">Social media</Link>
+          <Link to="/info/about">{t('About us')}</Link>
+          <Link to="/info/privacy">{t('Privacy policy')}</Link>
+          <Link to="/info/terms">{t('Terms and conditions')}</Link>
+          <Link to="/info/social">{t('Social media')}</Link>
         </div>
       </div>
       <div className="footer-end">
@@ -248,8 +259,8 @@ function Info() {
   const item = pages[page]
   return item ? (
     <main className="section interior narrow">
-      <h1>{item[0]}</h1>
-      <p>{item[1]}</p>
+      <h1>{t(item[0])}</h1>
+      <p>{t(item[1])}</p>
       {page === 'contact' && (
         <Link className="button lime" to="/bulk">
           Request a Quote
@@ -297,16 +308,29 @@ function StudioRoute(props) {
   )
 }
 function App() {
+  const [,setLocale]=useState(document.documentElement.lang)
+  useEffect(()=>{
+    const update=()=>setLocale(document.documentElement.lang)
+    window.addEventListener('kitforge-language',update)
+    return ()=>window.removeEventListener('kitforge-language',update)
+  },[])
   const [catalogue, setCatalogue] = useState(seed)
   const [session, setSessionState] = useState(() => readStore('session', null))
   const [cart, setCartState] = useState(() => readStore('cart', []).filter(item => item.product !== 'cricket-3'))
   const [wishlist, setWishlist] = useState(() => readStore('wishlist', []))
   const [alert, setAlert] = useState('')
   const loc = useLocation()
+  useEffect(()=>{
+    if(!session)return
+    const sync=()=>api('/preferences',{method:'PUT',body:{language:document.documentElement.lang}},session).catch(e=>setAlert(e.message))
+    window.addEventListener('kitforge-language',sync)
+    return ()=>window.removeEventListener('kitforge-language',sync)
+  },[session])
   const rendering = import.meta.env.DEV && loc.pathname === '/__render'
   useEffect(() => {
     window.scrollTo(0, 0)
   }, [loc.pathname])
+  const [ready,setReady]=useState(false)
   const [catalogueError, setCatalogueError] = useState('')
   const demoFallback = import.meta.env.DEV || new URLSearchParams(loc.search).get('demo') === '1'
   function refresh() {
@@ -314,6 +338,7 @@ function App() {
     api('/catalogue')
       .then((data) => {
         setCatalogue(data)
+        setReady(true)
         setCatalogueError('')
       })
       .catch((err) => {
@@ -328,6 +353,13 @@ function App() {
   function setSession(value) {
     writeStore('session', value)
     setSessionState(value)
+    if(value)api('/preferences',{},value).then(p=>{
+      if(p.language&&readStore('session',null)?.token===value.token){
+        document.documentElement.lang=p.language
+        try{localStorage.setItem('kitforge:language',p.language)}catch{}
+        window.dispatchEvent(new Event('kitforge-language'))
+      }
+    }).catch(()=>{})
   }
   function setCart(value) {
     writeStore('cart', value)
@@ -350,6 +382,9 @@ function App() {
       setAlert(err.message)
     }
   }
+  if(!demoFallback&&!ready)return <main className="section interior" aria-live="polite">
+    {catalogueError?<><p>{catalogueError}</p><button className="button lime" onClick={refresh}>{t('Retry')}</button></>:'Loading KITFORGE...'}
+  </main>
   const props = { ...catalogue, wishlist, toggle }
   return (
     <>
@@ -365,7 +400,7 @@ function App() {
           {catalogueError && (
             <div role="alert" className="site-alert">
               <span>{catalogueError}</span>
-              <button type="button" className="button lime" onClick={refresh}>Retry</button>
+              <button type="button" className="button lime" onClick={refresh}>{t('Retry')}</button>
             </div>
           )}
           {alert && (
@@ -379,7 +414,7 @@ function App() {
         </>
       )}
       <div id="content">
-        <Suspense
+        <PageBoundary key={loc.pathname}><Suspense
           fallback={<main className="section interior">Loading KITFORGE…</main>}
         >
           <Routes>
@@ -409,7 +444,7 @@ function App() {
               path="/orders/:id"
               element={
                 <Order
-                  {...{ session }}
+                  {...{ session,add }}
                   carrierTracking={catalogue.carrierTracking}
                 />
               }
@@ -464,7 +499,7 @@ function App() {
             )}
             <Route path="*" element={<Missing />} />
           </Routes>
-        </Suspense>
+        </Suspense></PageBoundary>
       </div>
       {!rendering && !/^\/studio\//.test(loc.pathname) && <Footer />}
     </>
