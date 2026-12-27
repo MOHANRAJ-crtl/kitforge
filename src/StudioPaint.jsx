@@ -164,7 +164,7 @@ export function Paint({ d, set, side, select, areas, setView, tab, product, setM
           onChange={e => {
             const k = e.target.value
             select(k)
-            setView({ name: cameraForPanel[k] || (k.startsWith('left') ? 'Left' : k.startsWith('right') ? 'Right' : 'Front') })
+            setView(k.endsWith(' shoulder') ? { angle: k.startsWith('left') ? -.62 : .62 } : { name: cameraForPanel[k] || (k.startsWith('left') ? 'Left' : k.startsWith('right') ? 'Right' : 'Front') })
           }}
         >
           {areas.map(k => <option key={k} value={k}>{t(label(k))}</option>)}

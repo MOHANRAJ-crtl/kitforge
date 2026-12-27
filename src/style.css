@@ -1602,10 +1602,14 @@ details p {
  .motion-home .benefit-track > [aria-hidden=true] {display:none}
 }
 .kf-language{position:relative;display:inline-flex;align-items:center;justify-content:center;min-width:44px;height:44px;cursor:pointer;color:inherit}
-.kf-language select{position:absolute;inset:0;width:100%;height:100%;opacity:0;cursor:pointer}
-.kf-language:focus-within{outline:3px solid #3a81e2}
+.kf-language select:focus-visible{outline:2px solid #c6ff00;outline-offset:2px}
 html:not(:lang(en)) .kfdesk nav button{font-size:12px;overflow-wrap:anywhere}
 html:not(:lang(en)) .kfdesk aside h2{font-size:1.35em}
 html:not(:lang(en)) .header .main-nav{font-size:12px;gap:10px}
 @media(max-width:620px){.kfdesk header .kf-language{margin-right:auto}.kfdesk header .brand{gap:0}.kfdesk header .kfreview{padding:2px 5px}.header .nav-actions{gap:1px}}
 @media(max-width:365px){.kfdesk header .brand img{width:28px}.kfdesk header .kfreview{font-size:11px}}
+
+.kf-language{gap:6px;min-width:0}
+.kf-language select{position:static;opacity:1;inset:auto;width:auto;max-width:135px;min-height:44px;background:#202625;color:#fff;border:1px solid #697570;border-radius:6px;padding:6px;font:500 12px system-ui,"Nirmala UI","Noto Sans Tamil","Noto Sans Devanagari",sans-serif;color-scheme:dark;cursor:pointer}
+.kf-language option{background:#202625;color:#fff}.kf-language option:checked{background:#c6ff00;color:#171b19}
+@media(max-width:620px){.kf-language svg{display:none}.kf-language select{max-width:86px}.kfdesk header .kf-language{margin-right:0}}

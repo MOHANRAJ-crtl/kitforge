@@ -1,4 +1,4 @@
-﻿import {Globe} from 'lucide-react'
+import {Globe} from 'lucide-react'
 import ta from './ta.json'
 import hi from './hi.json'
 const resources={ta,hi,en:{}}
@@ -13,11 +13,11 @@ export function t(text){
 }
 export function Language(){
  return <label className="kf-language" title="English · தமிழ் · हिन्दी">
- <Globe size={19}/><select aria-label="Language / மொழி / भाषा" value={document.documentElement.lang} onChange={e=>{
+ <Globe size={17} aria-hidden="true"/><select aria-label="Language / மொழி / भाषा" value={document.documentElement.lang} onChange={e=>{
   const code=e.target.value
   document.documentElement.lang=code
   try{localStorage.setItem(key,code)}catch{}
   window.dispatchEvent(new Event('kitforge-language'))
- }}><option value="en">English</option><option value="ta">தமிழ்</option><option value="hi">हिन्दी</option></select>
+ }}><option value="en">English</option><option value="ta" lang="ta">தமிழ் — Tamil</option><option value="hi" lang="hi">हिन्दी — Hindi</option></select>
  </label>
 }

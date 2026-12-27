@@ -24,6 +24,37 @@ export function Orders({orders}){
  return <><div className="order-search">
  <input aria-label={t('Order ID')} placeholder={t('Search order ID')} value={term} onChange={e=>search(e.target.value)}/>
  <select aria-label={t('Filter status')} value={status} onChange={e=>filter(e.target.value)}><option value="">{t('All statuses')}</option>{[...new Set(orders.map(o=>o.status))].map(s=><option key={s} value={s}>{t(s)}</option>)}</select></div>
- {list.map(o=><Link className="order-row" key={o.id} to={'/orders/'+o.id}><span><strong>{o.id}</strong><small>{new Date(o.created).toLocaleDateString(document.documentElement.lang+'-IN')} · {t(o.payment)}</small></span><span className="pill">{t(o.status)}</span><strong>{money(o.total)}</strong></Link>)}
+ {list.map(o=><Link className="order-row" key={o.id} to={'/tracking/'+o.id}><span><strong>{o.id}</strong><small>{new Date(o.created).toLocaleDateString(document.documentElement.lang+'-IN')} · {t(o.payment)}</small></span><span className="pill">{t(o.status)}</span><strong>{money(o.total)}</strong></Link>)}
  {!list.length&&<p>{t('No matching orders')}</p>}</>
+}
+
+export function FulfillmentTimeline({ order }) {
+  const history = [{ status: 'Placed', at: order.created }, ...(order.events || [])]
+  const completed = new Map(history.map(event => [event.status, event]))
+  const stages = order.stages || []
+  const exception = !stages.includes(order.status)
+  const current = completed.get(order.status)
+  const formatDate = at => new Date(at).toLocaleString(document.documentElement.lang + '-IN')
+  return <section className="tracking-progress">
+    <p className="eyebrow">{t(order.payment === 'Demo order' ? 'Simulated fulfillment' : 'Order tracking')}</p>
+    <h2>{t(order.status === 'Placed' ? 'Order placed' : order.status)}</h2>
+    {exception && <div className="tracking-exception">
+      {current?.at && <time dateTime={current.at}>{formatDate(current.at)}</time>}
+      {current?.note && <p>{current.note}</p>}
+    </div>}
+    {order.refundedPaise > 0 && <p>{t(order.payment)} · {money(order.refundedPaise / 100, 2)}</p>}
+    <ol>
+      {stages.map(stage => {
+        const event = completed.get(stage)
+        const active = order.status === stage
+        const state = active ? 'Current' : event ? 'Completed' : order.status === 'Cancelled' ? 'Not reached' : 'Upcoming'
+        return <li key={stage} data-state={state} aria-current={active ? 'step' : undefined}>
+          <strong>{t(stage === 'Placed' ? 'Order placed' : stage)}</strong>
+          <small>{t(state)}</small>
+          {event?.at && <time dateTime={event.at}>{formatDate(event.at)}</time>}
+          {event?.note && <p>{event.note}</p>}
+        </li>
+      })}
+    </ol>
+  </section>
 }

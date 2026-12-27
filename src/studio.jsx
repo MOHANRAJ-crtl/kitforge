@@ -346,10 +346,11 @@ export default function Studio({
       return
     }
     setHover(null)
-    if (patch) {
-      if (typeof key === 'string') setActiveText(key)
-      set(patch)
+    if (typeof key === 'string') {
+      setActiveText(key)
+      setTab('Text')
     }
+    if (patch) set(patch)
   }
 
   function adjustText(point) {
@@ -588,33 +589,8 @@ export default function Studio({
                       />
                     </label>
                   ))}
-                  <fieldset><legend>Font</legend><div className="v2-grid">{['Arial','Georgia','Impact','Verdana'].map(font=><button key={font} style={{fontFamily:font}} aria-pressed={font===d.font} onClick={()=>set({font})}>{font}<br/>Aa 18</button>)}</div></fieldset>
-                  <label className="color-row">
-                    Text colour
-                    <input
-                      type="color"
-                      value={d.ink}
-                      onChange={(e) => set({ ink: e.target.value })}
-                    />
-                  </label>
-                  <Slider
-                    label="Text size"
-                    value={d.textSize}
-                    min=".4"
-                    max="1.5"
-                    step=".02"
-                    onChange={(textSize) => set({ textSize })}
-                  />
-                  <div className="kfgrid">
-                    <button disabled={layers[0]===activeText} onClick={()=>set({textOrder:[activeText,...otherLayers]})}>{t('Behind other text')}</button>
-                    <button disabled={layers.at(-1)===activeText} onClick={()=>set({textOrder:[...otherLayers,activeText]})}>{t('Above other text')}</button>
-                  </div>
-                  <details><summary>Typography &middot; {activeText}</summary>
-                  <label>Outline colour<input type="color" value={type.outline||'#000000'} onChange={e=>format({outline:e.target.value})}/></label>
-                  {[['weight','Outline thickness',0,6],['spacing','Letter spacing',0,10],['rotation','Rotation',-180,180]].map(([k,label,min,max])=><Slider key={k} {...{label,min,max}} step={1} value={type[k]||0} onChange={v=>format({[k]:v})}/>)}
-                  <select aria-label="Alignment" value={type.align||'center'} onChange={e=>format({align:e.target.value})}>{['left','center','right'].map(a=><option key={a}>{a}</option>)}</select>
-                  </details><label>
-                    Position for
+                  <label>
+                    {t('Text element')}
                     <select value={activeText} onChange={(event) => {
                       const key = event.target.value
                       setActiveText(key)
@@ -623,8 +599,35 @@ export default function Studio({
                       {textFields.map(([key, label]) => <option key={key} value={key}>{t(label)}</option>)}
                     </select>
                   </label>
+                  <fieldset><legend>Font</legend><div className="v2-grid">{['Arial','Georgia','Impact','Verdana'].map(font=><button key={font} style={{fontFamily:font}} aria-pressed={font===(type.font??d.font)} onClick={()=>format({font})}>{font}<br/>Aa 18</button>)}</div></fieldset>
+                  <label className="color-row">
+                    {t("Text colour")} <output>{(type.color??d.ink).toUpperCase()}</output>
+                    <input
+                      type="color"
+                      aria-label={t("Text colour")}
+                      value={type.color??d.ink}
+                      onChange={(e) => format({ color: e.target.value })}
+                    />
+                  </label>
+                  <Slider
+                    label="Text size"
+                    value={type.size??d.textSize}
+                    min=".4"
+                    max="1.5"
+                    step=".02"
+                    onChange={(textSize) => format({ size:textSize })}
+                  />
+                  <div className="kfgrid">
+                    <button disabled={layers[0]===activeText} onClick={()=>set({textOrder:[activeText,...otherLayers]})}>{t('Behind other text')}</button>
+                    <button disabled={layers.at(-1)===activeText} onClick={()=>set({textOrder:[...otherLayers,activeText]})}>{t('Above other text')}</button>
+                  </div>
+                  <details><summary>{t("Typography")}</summary>
+                  <label className="color-row">{t("Outline colour")} <output>{(type.outline||"#000000").toUpperCase()}</output><input aria-label={t("Outline colour")} type="color" value={type.outline||'#000000'} onChange={e=>format({outline:e.target.value})}/></label>
+                  {[['weight','Outline thickness',0,6],['spacing','Letter spacing',0,10],['rotation','Rotation',-180,180]].map(([k,label,min,max])=><Slider key={k} {...{label,min,max}} step={1} value={type[k]||0} onChange={v=>format({[k]:v})}/>)}
+                  <select aria-label="Alignment" value={type.align||'center'} onChange={e=>format({align:e.target.value})}>{['left','center','right'].map(a=><option key={a}>{a}</option>)}</select>
+                  </details>
                   <label>
-                    Print panel
+                    {t("Print panel")}
                     <select value={textPoint.side} onChange={event => adjustText({ side: event.target.value })}>
                       {panels.map(side => <option key={side} value={side}>{panelLabel(side)}</option>)}
                     </select>

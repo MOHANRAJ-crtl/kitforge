@@ -213,3 +213,17 @@
 .kfdesk .camera button:nth-child(3){margin:0;border:1px solid #ccc}
 @media(max-width:740px){.kfdesk .camera{max-width:100%;gap:1px}.kfdesk .camera button{padding:0 4px;font-size:12px}}
 @media(max-width:374px){.kfdesk .camera{flex-wrap:wrap;justify-content:center;max-width:98%}.kfdesk .camera button{min-width:44px}}
+
+@media(min-width:901px){.kfdesk{grid-template-columns:80px clamp(324px,24.4vw,412px) minmax(0,1fr)}}
+.kfdesk nav button{font-size:13px}.kfdesk nav button svg{width:21px;height:21px}
+.kfdesk aside :is(.kfseg,.kfgrid,.template-grid) button[aria-pressed=true]{background:#c6ff00;color:#171b19;border-color:#9cbf16}
+.kfdesk aside .kfchips button[aria-pressed=true]{background:none}
+.kfdesk aside .kfseg button:not([aria-pressed=true]){background:#f1f3f1;color:#171b19}
+.kfdesk aside .v2-grid button{background:#f4f5f4;color:#171b19}
+.kfdesk aside .v2-grid button[aria-pressed=true]{background:#c6ff00;color:#171b19}
+
+.kfdesk aside{color-scheme:light;accent-color:#506a00}
+.kfdesk aside .color-row{display:flex;justify-content:space-between;gap:8px;background:#f4f5f4;color:#171b19;border:1px solid #d3d9d4;padding:4px 8px}
+.kfdesk aside .color-row input{width:44px;min-height:44px;padding:3px;background:#fff;border:1px solid #bcc6bf;border-radius:5px}
+.kfdesk aside .color-row output{font:12px ui-monospace,monospace}
+@media(min-width:901px){.kfdesk nav button{height:clamp(54px,8vh,68px);border-radius:9px}.kfdesk aside :is(.stack,.kfstack,form){gap:10px}}

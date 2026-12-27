@@ -1,2 +1,18 @@
 ﻿.progress-log{min-width:0;overflow-wrap:anywhere}.progress-log ol{list-style:none;padding:0;display:flex;gap:6px;overflow:auto}.progress-log li{flex:0 0 148px;padding:10px;background:#edf1ed;border-top:4px solid #9fcc00;color:#171b19}.progress-log time,.progress-log small{display:block;font-size:13px;margin-top:5px}.progress-log a{text-decoration:underline}.order-search{display:flex;flex-wrap:wrap;gap:10px;margin-block:12px}.order-search>*{min-height:44px;min-width:0;max-width:100%;padding:8px}.kfa-list .kfa-row form{display:flex;flex-wrap:wrap;max-width:100%}.kfa-list .kfa-row form>*{max-width:100%;min-width:0;min-height:44px}.kfa-row{overflow-wrap:anywhere}.order-row{overflow-wrap:anywhere}
 @media(max-width:800px){.progress-log ol{display:block}.progress-log li{border:0;border-left:4px solid #9fcc00;margin-bottom:6px}}
+.tracking-page .commerce-grid{margin-top:20px;align-items:start}
+.tracking-lookup,.tracking-actions{display:flex;align-items:end;flex-wrap:wrap;gap:12px}
+.tracking-lookup label{display:grid;flex:1 1 220px;gap:6px;min-width:0}
+.tracking-lookup a{text-decoration:underline;align-self:center}
+.tracking-progress ol{list-style:none;padding:0;margin:22px 0 0}
+.tracking-progress li{position:relative;border-left:2px solid #a0aaa3;padding:0 0 18px 22px;margin-left:7px}
+.tracking-progress li:last-child{border-color:transparent}
+.tracking-progress li::before{content:'';position:absolute;left:-8px;top:4px;width:14px;height:14px;border:2px solid #68746c;border-radius:50%;background:#fff}
+.tracking-progress li[data-state="Completed"]::before,.tracking-progress li[data-state="Current"]::before{background:#c6ff00;border-color:#354700}
+.tracking-progress li[data-state="Current"] strong{background:#e8ff9c;padding:2px 6px;border-radius:4px}
+.tracking-progress :is(time,small){display:block;color:#48544d;font-size:.86rem}
+.tracking-exception{border-left:3px solid #826300;padding-left:10px}
+.tracking-item{display:flex;align-items:center;gap:12px}
+.tracking-item img{width:64px;height:64px;object-fit:contain;background:#e9eeea;border-radius:7px}
+.tracking-id{overflow-wrap:anywhere}
+.tracking-page address{font-style:normal}

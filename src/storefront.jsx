@@ -1,7 +1,7 @@
 import {t} from './language'
 import BrandHero from './BrandHero'
 import {Inspiration,campaigns} from './editorial'
-import { useState, useEffect } from 'react'
+import { useState, useEffect, useRef } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import {
   ArrowRight,
@@ -20,7 +20,7 @@ import {
   Truck,
   UsersRound,
 } from 'lucide-react'
-import { motion, useReducedMotion } from 'motion/react'
+import { motion, useReducedMotion, useInView } from 'motion/react'
 import { money, ProductCard, productArt, SportCard, sportImage } from './shared'
 
 const benefits = [
@@ -41,10 +41,9 @@ const order = [
 ]
 const steps = [
   [Search, 'Choose your sport'],
-  [Shirt, 'Select your design'],
   [Palette, 'Customize your kit in 3D'],
-  [ListChecks, 'Add player details and sizes'],
-  [Box, 'Place your order'],
+  [ListChecks, 'Personalize your team'],
+  [Box, 'Review and place a demo order'],
 ]
 const faq = [
   [
@@ -96,7 +95,26 @@ function Reveal({children, delay=0}) {
   const reduced = useReducedMotion()
   return <motion.div className="motion-reveal" initial={reduced?false:{opacity:0,y:24}} whileInView={{opacity:1,y:0}} viewport={{once:true,amount:0.12}} transition={{duration:0.55,delay:reduced?0:delay}}>{children}</motion.div>
 }
-export function Home({ sports, products, ...card }) {
+function StudioPromo({ reduced }) {
+  const promo = useRef(null)
+  const showTurntable = useInView(promo, { once: true, margin: '120px' })
+  return (
+    <section className="promo" ref={promo}>
+      <div>
+        <h2>
+          Your Game.
+          <br />
+          Your Design.
+        </h2>
+        <Link to="/studio" className="button lime">
+          Launch 3D Designer <ArrowUpRight size={18} />
+        </Link>
+      </div>
+      <video controls={!!reduced && showTurntable} autoPlay={showTurntable && !reduced} muted playsInline loop preload="none" poster="/media/designer-fit-poster.webp" aria-label="KitForge jersey turntable" src={showTurntable ? '/media/designer-fit-loop.mp4' : undefined} />
+    </section>
+  )
+}
+export function Home({ sports, products, catalogueReady, ...card }) {
   const reduced = useReducedMotion()
   const collection = order
     .map((id) => sports.find((s) => s.id === id))
@@ -107,6 +125,7 @@ export function Home({ sports, products, ...card }) {
   return (
     <main className="motion-home">
       <BrandHero />
+      {catalogueReady && <>
       <section className="benefits" aria-label="Teamwear benefits">
         <div className="benefit-track">{[...benefits, ...benefits].map(([Icon, title, description], index) => (
           <div key={index} aria-hidden={index >= benefits.length || undefined}>
@@ -148,23 +167,11 @@ export function Home({ sports, products, ...card }) {
         <h2>{t('How customization works.')}</h2>
         <div className="step-grid">
           {steps.map(([Icon, title]) => (
-            <motion.div key={title} initial={reduced?false:{opacity:0,y:20}} whileInView={{opacity:1,y:0}} viewport={{once:true}} transition={{duration:0.5}}><Icon size={28}/><strong>{title}</strong></motion.div>
+            <motion.div key={title} initial={reduced?false:{opacity:0,y:20}} whileInView={{opacity:1,y:0}} viewport={{once:true}} transition={{duration:0.5}}><Icon size={28}/><strong>{t(title)}</strong></motion.div>
           ))}
         </div>
       </section>
-      <section className="promo">
-        <div>
-          <h2>
-            Your Game.
-            <br />
-            Your Design.
-          </h2>
-          <Link to="/studio" className="button lime">
-            Launch 3D Designer <ArrowUpRight size={18} />
-          </Link>
-        </div>
-        <video controls={!!reduced} autoPlay={!reduced} muted playsInline loop preload="metadata" poster="/media/designer-fit-poster.webp" aria-label="KitForge jersey turntable"><source src="/media/designer-fit-loop.mp4" type="video/mp4"/></video>
-      </section>
+      <StudioPromo reduced={reduced} />
       <section className="section split white">
         <div>
           <h2>{t('Team and bulk orders.')}</h2>
@@ -205,6 +212,7 @@ export function Home({ sports, products, ...card }) {
           ))}
         </div>
       </section>
+      </>}
     </main>
   )
 }

@@ -84,11 +84,15 @@ for key in list(be_env):
     if key.startswith(("RAZORPAY","SMTP","SHIPROCKET","RESEND")):
         be_env.pop(key)
 target=ROOT/".release-check"/"backend"
-target.mkdir(exist_ok=True)
+target.mkdir(parents=True, exist_ok=True)
+be_env["QA_DIST"] = str(ROOT / "dist")
+assert (ROOT / "dist" / "index.html").is_file(), "Build the current production assets before browser QA"
 for file in (ROOT/"backend").glob("*.py"):
     shutil.copy(file,target)
 be = subprocess.Popen(
-    [str(ROOT / ".venv" / "Scripts" / "python.exe"), "-m", "uvicorn", "serve:app", "--host", "127.0.0.1", "--port", "8765", "--log-level", "warning"],
+    [str(ROOT / ".venv" / "Scripts" / "python.exe"), "-c",
+     'import os, pathlib, serve, uvicorn; serve.dist = pathlib.Path(os.environ["QA_DIST"]); '
+     'uvicorn.run(serve.app, host="127.0.0.1", port=8765, log_level="warning")'],
     cwd=str(target),
     env=be_env,
 )
@@ -109,6 +113,15 @@ try:
         page.on("response",lambda r:errors.append(str(r.status)+" "+r.url.split("?")[0]) if r.status>=400 else None)
         page.goto(URL+"/")
         page.locator(".header").wait_for()
+        locale = page.locator(".kf-language select")
+        assert locale.locator("option").all_text_contents() == ["English", "தமிழ் — Tamil", "हिन्दी — Hindi"]
+        assert locale.evaluate("el => getComputedStyle(el).opacity") == "1"
+        if not os.getenv("CHECK_VISUAL_RELEASE") and not os.getenv("CHECK_TEXT_RELEASE"):
+            turntable = page.locator(".promo video")
+            turntable.wait_for(state="attached")
+            assert turntable.get_attribute("src") is None
+            turntable.scroll_into_view_if_needed()
+            page.wait_for_function('document.querySelector(".promo video")?.getAttribute("src") === "/media/designer-fit-loop.mp4"')
         page.goto(URL+"/shop")
         page.locator(".header").wait_for()
         # 1. Sign in as admin (isolated temp DB)
@@ -118,6 +131,44 @@ try:
         page.get_by_role("button", name="Sign in").click()
         page.wait_for_url("**/account")
         print("1. Admin signed in", flush=True)
+
+        if os.getenv("CHECK_VISUAL_RELEASE"):
+            for product in ["football-2", "cricket-1"]:
+                page.goto(URL + "/studio/" + product)
+                area = page.get_by_label("Garment area")
+                area.locator("option[value='left shoulder']").wait_for(state="attached")
+                page.wait_for_timeout(650)
+                for view in ["Front", "Back", "Left", "Right"]:
+                    page.locator(".camera").get_by_role("button", name=view, exact=True).click()
+                    page.wait_for_timeout(480)
+                    page.locator(".viewport").screenshot(path=OUT / f"v11-{product}-{view}.png")
+                area.select_option(label="Right shoulder")
+                page.get_by_role("button", name="Grass", exact=True).click()
+                assert page.locator('.kfhex input[aria-label="HEX"]').input_value() == "#29A11D"
+                page.wait_for_timeout(500)
+                page.locator(".viewport").screenshot(path=OUT / f"v11-{product}-shoulder.png")
+                for label in ["Left shoulder", "Collar"]:
+                    area.select_option(label=label)
+                    assert page.locator('.kfhex input[aria-label="HEX"]').input_value() != "#29A11D"
+            page.goto(URL + "/admin")
+            for tab in ["Patterns", "Settings", "Products", "Inventory"]:
+                page.locator(".kfa-nav").get_by_role("button", name=tab, exact=True).click()
+                control = page.locator(".kfa-main input").first
+                control.wait_for()
+                background = control.evaluate("el => getComputedStyle(el).backgroundColor")
+                assert background == "rgb(13, 17, 16)", (tab, background)
+                assert control.evaluate("el => getComputedStyle(el).color") == "rgb(241, 244, 242)"
+            page.get_by_role("searchbox", name="Search products").fill("football-2")
+            page.get_by_label("Quantity", exact=True).fill("5")
+            page.get_by_role("button", name="Save stock").click()
+            page.locator(".kfa-row .kfa-pill").get_by_text("Low stock", exact=True).wait_for()
+            page.reload()
+            page.locator(".kfa-nav").get_by_role("button", name="Inventory", exact=True).click()
+            page.get_by_role("searchbox", name="Search products").fill("football-2")
+            assert page.get_by_label("Quantity", exact=True).input_value() == "5"
+            assert not errors, errors[:6]
+            print("Two garments in five views, shoulder isolation, admin contrast and inventory reload passed.", flush=True)
+            sys.exit(0)
 
         # 2. Product page -> Studio (Women M 6)
         page.goto(URL + "/product/football-2")
@@ -131,6 +182,35 @@ try:
             page.screenshot(path=OUT / "studio-desktop.png")
         print("2. Studio opened", flush=True)
 
+        if os.getenv("CHECK_TEXT_RELEASE"):
+            page.get_by_role("button",name="Text",exact=True).click()
+            for field,value in [("Team name","TEAM"),("Custom text","CUSTOM"),("Sponsor text","SPONSOR"),("Player name","SIMBA"),("Player number","07")]:
+                page.get_by_label(field,exact=True).fill(value)
+            page.get_by_role("slider",name="Text size").fill("1.4")
+            page.get_by_role("button",name="Impact",exact=False).first.click()
+            page.locator("aside input[type=color]").first.fill("#ff0000")
+            page.get_by_label("Player name",exact=True).focus()
+            assert page.get_by_role("slider",name="Text size").input_value()=="1"
+            page.get_by_role("slider",name="Text size").fill("0.7")
+            page.get_by_role("button",name="Georgia",exact=False).first.click()
+            page.locator("aside input[type=color]").first.fill("#00ffff")
+            for field in ["Team name","Custom text","Sponsor text"]:
+                page.get_by_label(field,exact=True).focus()
+                assert page.get_by_role("slider",name="Text size").input_value()=="1"
+            page.get_by_role("button",name="Save design",exact=True).click()
+            page.wait_for_timeout(900)
+            saved=page.evaluate("""async()=>fetch('/api/designs',{headers:{Authorization:'Bearer '+JSON.parse(localStorage['kitforge:session']).token}}).then(r=>r.json())""")[0]
+            assert saved["config"]["typeStyles"]["number"]["size"]==1.4
+            assert saved["config"]["typeStyles"]["name"]["size"]==.7
+            assert saved["config"]["number"]=="07"
+            page.goto(URL+"/studio/football-2?design="+saved["id"])
+            page.get_by_role("button",name="Text",exact=True).click()
+            page.get_by_label("Player number",exact=True).focus()
+            page.wait_for_timeout(700)
+            assert page.get_by_role("slider",name="Text size").input_value()=="1.4"
+            assert not errors,errors[:6]
+            print("Independent five-element styles, fonts, colours, save and reopen passed.",flush=True)
+            sys.exit(0)
         if os.getenv("CHECK_DEMO_RELEASE"):
             page.get_by_role("button", name="Review kit").click()
             page.get_by_role("button", name="Add to Cart").click()
@@ -295,7 +375,17 @@ try:
         cfg=item['design']
         assert (item['fit'],item['size'],item['quantity'],cfg['name'],cfg['number'])==('Women','M',6,'SIMBA','07')
         assert cfg['logos'] and cfg['zones']['right sleeve']['gradient']==1 and cfg['zones']['right sleeve']['pattern']=='Vertical stripes'
-        print("Tracking + persisted order configuration verified",flush=True)
+        page.goto(URL + "/tracking")
+        page.get_by_label("Order ID").fill(order["id"])
+        page.get_by_role("button", name="Track order", exact=True).click()
+        page.wait_for_url("**/tracking/" + order["id"])
+        page.get_by_text("Simulated fulfillment", exact=True).wait_for()
+        assert page.locator(".tracking-progress li").count() == 9
+        assert page.locator(".tracking-progress time").count() == 1
+        page.get_by_role("button", name="Refresh tracking").click()
+        page.get_by_role("link", name="View order details").click()
+        page.wait_for_url(URL + "/orders/" + order["id"])
+        print("Tracking lookup, stage history, refresh and persisted order configuration verified",flush=True)
         # 8. Team Poll E2E
         page.goto(URL + "/polls")
         page.locator(".poll-pick").first.wait_for(state="visible")
@@ -313,7 +403,7 @@ try:
         page.goto(URL + "/admin")
         page.locator(".kfa-kpi").first.wait_for(state="visible")
         page.wait_for_timeout(500)
-        page.get_by_role("button", name="Orders").click()
+        page.locator(".kfa-nav").get_by_role("button", name="Orders", exact=True).click()
         page.wait_for_timeout(500)
         page.locator(".kfa-link").first.click()
         page.wait_for_timeout(500)
@@ -332,6 +422,7 @@ try:
             page.set_viewport_size({"width": w, "height": h})
             page.goto(URL + "/studio/football-2")
             page.locator(".kfarea option").nth(8).wait_for(state="attached")
+            assert page.locator(".kf-language select option").all_text_contents() == ["English", "தமிழ் — Tamil", "हिन्दी — Hindi"]
             page.locator(".kf-language select").select_option("ta" if w==768 else "hi")
             page.reload()
             page.locator(".kfarea option").nth(8).wait_for(state="attached")

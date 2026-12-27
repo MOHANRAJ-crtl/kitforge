@@ -229,12 +229,16 @@ def login(body: Credentials):
 def products(include_hidden=False):
     overrides = records("products")
     changes = {p["id"]: p for p in overrides}
+    inventory = {p["id"]: p["stock"] for p in records("inventory")}
     rows = []
-    for product in PRODUCTS:
+    seed_ids = {p["id"] for p in PRODUCTS}
+    for product in [*PRODUCTS, *(p for p in overrides if p["id"] not in seed_ids and p.get("sourceProduct"))]:
         override = changes.get(product["id"], {})
         if override.get("family") == "trousers":
             override = {k: v for k, v in override.items() if k != "family"}
-        rows.append({**product, **override})
+        row = {**product, **override}
+        row["stock"] = inventory.get(row["id"], row.get("stock"))
+        rows.append(row)
     return rows if include_hidden else [p for p in rows if p["available"]]
 
 
@@ -305,6 +309,9 @@ class TextPosition(BaseModel):
 
 
 class TypeStyle(BaseModel):
+    font: Literal["Arial", "Georgia", "Impact", "Verdana"] | None = None
+    size: float | None = Field(default=None, ge=.4, le=1.5)
+    color: str | None = Field(default=None, pattern=r"^#[a-fA-F0-9]{6}$")
     outline: str = Field(default="#000000", pattern=r"^#[a-fA-F0-9]{6}$")
     weight: float = Field(default=0, ge=0, le=6)
     spacing: float = Field(default=0, ge=0, le=10)
@@ -977,11 +984,36 @@ def admin_get(authorization: str | None = Header(default=None)):
 
 
 class ProductUpdate(BaseModel):
+    name: str | None = Field(default=None, min_length=2, max_length=100)
+    description: str | None = Field(default=None, max_length=600)
     family: Literal["jersey","polo","sleeveless","long","shorts","skirt","hoodie","kit","cricket-kit","tracksuit","football","vneck","cycling","singlet"] | None = None
     palette: Literal["charcoal","blue","red","purple"] | None = None
-    price: int = Field(ge=1, le=1000000)
-    available: bool
+    price: int | None = Field(default=None, ge=1, le=1000000)
+    available: bool | None = None
     stock: int | None = Field(default=None, ge=0, le=100000)
+
+
+class ProductCreate(BaseModel):
+    sourceProduct: str = Field(max_length=80)
+    name: str = Field(min_length=2, max_length=100)
+    description: str = Field(default="", max_length=600)
+    price: int = Field(ge=1, le=1000000)
+
+
+class InventoryUpdate(BaseModel):
+    stock: int | None = Field(ge=0, le=100000)
+
+
+@app.post("/api/admin/products", status_code=201)
+def create_product(body: ProductCreate, authorization: str | None = Header(default=None)):
+    require(authorization, True)
+    source = next((p for p in products(True) if p["id"] == body.sourceProduct), None)
+    if not source:
+        raise HTTPException(404, "Source product not found")
+    key = "custom-" + uuid4().hex[:16]
+    row = {**source, **body.model_dump(), "id": key, "available": False, "stock": None}
+    write("products", key, row, create=True)
+    return row
 
 
 @app.patch("/api/admin/products/{key}")
@@ -989,15 +1021,31 @@ def admin_product(
     key: str, body: ProductUpdate, authorization: str | None = Header(default=None)
 ):
     require(authorization, True)
-    if key not in {p["id"] for p in PRODUCTS}:
+    if key not in {p["id"] for p in products(True)}:
         raise HTTPException(404, "Product not found")
     from seed import PALETTES
-    current = records("products", key) or {"id": key}
-    changes = body.model_dump(exclude_none=True)
+    current = records("products", key)
+    changes = body.model_dump(exclude_unset=True, exclude_none=True)
     palette = changes.pop("palette", None)
     if palette:
         changes["colors"] = PALETTES[["charcoal", "blue", "red", "purple"].index(palette)]
-    write("products", key, {**current, **changes})
+    if "stock" in body.model_fields_set:
+        changes.pop("stock", None)
+        write("inventory", key, {"id": key, "stock": body.stock})
+    if changes:
+        if current is None:
+            write("products", key, {"id": key, **changes, "version": 1}, create=True)
+        else:
+            persist_update(key, current, {**current, **changes, "version": current.get("version", 0) + 1}, "products")
+    return {"ok": True}
+
+
+@app.patch("/api/admin/inventory/{key}")
+def admin_inventory(key: str, body: InventoryUpdate, authorization: str | None = Header(default=None)):
+    require(authorization, True)
+    if key not in {p["id"] for p in products(True)}:
+        raise HTTPException(404, "Product not found")
+    write("inventory", key, {"id": key, "stock": body.stock})
     return {"ok": True}
 
 

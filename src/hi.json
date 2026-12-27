@@ -263,5 +263,18 @@
   "Auto": "स्वचालित",
   "Suggestions are computed locally from KITFORGE’s colour-harmony rules and pattern library. No external AI API is called.": "सुझाव KITFORGE के रंग-मेल नियमों और पैटर्न लाइब्रेरी से आपके डिवाइस पर बनते हैं। बाहरी AI API का इस्तेमाल नहीं होता।",
   "Simulated fulfillment": "सिम्युलेटेड फ़ुलफ़िलमेंट",
-  "Demo checkout. No payment or shipment will occur.": "डेमो चेकआउट। कोई भुगतान या शिपमेंट नहीं होगा।"
+  "Demo checkout. No payment or shipment will occur.": "डेमो चेकआउट। कोई भुगतान या शिपमेंट नहीं होगा।",
+  "Text element": "टेक्स्ट तत्व",
+  "Typography": "टाइपोग्राफ़ी",
+  "Track order": "ऑर्डर ट्रैक करें",
+  "Refresh tracking": "ट्रैकिंग रीफ़्रेश करें",
+  "View order details": "ऑर्डर का विवरण देखें",
+  "Find orders in your account": "अपने खाते में ऑर्डर देखें",
+  "Delivery information": "डिलीवरी की जानकारी",
+  "Shipment information is pending.": "शिपमेंट की जानकारी लंबित है।",
+  "Current": "वर्तमान",
+  "Upcoming": "आगामी",
+  "Completed": "पूरा हुआ",
+  "Order placed": "ऑर्डर दिया गया",
+  "Not reached": "अभी नहीं पहुँचा"
 }

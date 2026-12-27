@@ -382,7 +382,7 @@ function App() {
       setAlert(err.message)
     }
   }
-  if(!demoFallback&&!ready)return <main className="section interior" aria-live="polite">
+  if(!demoFallback&&!ready&&loc.pathname!=="/")return <main className="section interior" aria-live="polite">
     {catalogueError?<><p>{catalogueError}</p><button className="button lime" onClick={refresh}>{t('Retry')}</button></>:'Loading KITFORGE...'}
   </main>
   const props = { ...catalogue, wishlist, toggle }
@@ -418,7 +418,7 @@ function App() {
           fallback={<main className="section interior">Loading KITFORGE…</main>}
         >
           <Routes>
-            <Route path="/" element={<Home {...props} />} />
+            <Route path="/" element={<Home {...props} catalogueReady={ready || demoFallback} />} />
             <Route path="/sports" element={<Sports {...props} />} />
             <Route path="/sports/:id" element={<SportRoute {...props} />} />
             <Route path="/shop" element={<Shop {...props} />} />
@@ -439,7 +439,7 @@ function App() {
               path="/checkout"
               element={<Checkout {...props} {...{ cart, setCart, session }} />}
             />
-            <Route path="/tracking" element={<Tracking />} />
+            <Route path="/tracking/:id?" element={<Tracking session={session} products={catalogue.products} />} />
             <Route
               path="/orders/:id"
               element={

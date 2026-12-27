@@ -88,6 +88,22 @@ try:
     assert req("PUT","/api/preferences",prefs,u1["token"])[1]==prefs
     assert req("GET","/api/preferences",token=u2["token"])[1]=={}
     assert req("PUT","/api/preferences",{"language":"hi"},u1["token"])[1]["address"]==prefs["address"]
+    # Catalogue publishing and manual stock are independent and admin-only.
+    catalogue_token = adm["token"]
+    draft = {"sourceProduct": "football-2", "name": "Synthetic draft", "price": 799}
+    assert req("POST", "/api/admin/products", draft, u1["token"])[0] == 403
+    status, created_product = req("POST", "/api/admin/products", draft, catalogue_token)
+    assert status == 201 and created_product["stock"] is None and not created_product["available"]
+    product_id = created_product["id"]
+    assert product_id not in {p["id"] for p in req("GET", "/api/catalogue")[1]["products"]}
+    assert req("PATCH", f"/api/admin/inventory/{product_id}", {"stock": 0}, u1["token"])[0] == 403
+    assert req("PATCH", f"/api/admin/inventory/{product_id}", {"stock": 0}, catalogue_token)[0] == 200
+    assert req("PATCH", f"/api/admin/products/{product_id}", {"available": True, "name": "Synthetic catalogue kit"}, catalogue_token)[0] == 200
+    published = next(p for p in req("GET", "/api/catalogue")[1]["products"] if p["id"] == product_id)
+    assert published["stock"] == 0 and published["name"] == "Synthetic catalogue kit"
+    assert req("PATCH", f"/api/admin/inventory/{product_id}", {"stock": None}, catalogue_token)[0] == 200
+    admin_product_row = next(p for p in req("GET", "/api/admin", token=catalogue_token)[1]["products"] if p["id"] == product_id)
+    assert admin_product_row["stock"] is None and admin_product_row["available"]
     # Extended v2 Design CRUD round-trip
     v2_config = {
         "schemaVersion": 2, "textOrder":["number","name"],
@@ -146,10 +162,19 @@ try:
     assert st == 201, created
     did = created["id"]
 
+    v2_config.setdefault("typeStyles",{}).update({
+        "number":{**v2_config.get("typeStyles",{}).get("number",{}),"font":"Impact","size":1.4,"color":"#ff0000"},
+        "name":{**v2_config.get("typeStyles",{}).get("name",{}),"font":"Georgia","size":.7,"color":"#00ffff"}
+    })
+    assert req("PUT", f"/api/designs/{did}", {"title":"Independent","product":"football-2","config":v2_config,"order":{"fit":"Women","size":"M","quantity":6,"color":product["colors"][0],"players":[]}},u1["token"])[0]==200
     st, fetched = req("GET", f"/api/designs/{did}", token=u1["token"])
     assert st == 200
     assert fetched["config"]["sponsor"] == "APEX"
     assert fetched["config"]["number"] == "07"
+    assert fetched["config"]["typeStyles"]["number"]["size"] == 1.4
+    assert fetched["config"]["typeStyles"]["name"]["size"] == .7
+    assert fetched["config"]["typeStyles"]["number"]["font"] == "Impact"
+    assert fetched["config"]["typeStyles"]["name"]["color"] == "#00ffff"
     assert fetched["config"]["textOrder"] == ["number","name"]
     assert fetched["config"]["zones"]["left shoulder"]["flipX"] is True
     assert fetched["config"]["zones"]["left shoulder"]["opacity"] == 0.85
@@ -193,6 +218,8 @@ try:
     assert order["subtotal"] == product["price"] * 6
     assert order["items"][0]["design"]["zones"]["left shoulder"]["offsetX"] == 0.12
     assert order["items"][0]["players"][0]["number"] == "07"
+    assert order["items"][0]["design"]["typeStyles"]["number"]["size"] == 1.4
+    assert order["items"][0]["design"]["typeStyles"]["name"]["size"] == .7
 
     assert order["items"][0]["design"]["zones"]["left cuff"]["base"] == "#ac3456"
     path="/api/orders/"+order["id"]

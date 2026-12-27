@@ -318,6 +318,7 @@ function paint(canvas, side, config, images) {
     ctx.translate(N*placement.x,N*placement.y)
     ctx.scale(1,Math.sqrt(aspect))
     const type=config.typeStyles?.[key]||{}
+    ctx.fillStyle=type.color??config.ink
     ctx.rotate((type.rotation||0)*Math.PI/180)
     ctx.letterSpacing=(type.spacing||0)+'px'
     ctx.textAlign=type.align||'center'
@@ -389,14 +390,14 @@ const masks=['hem','left shoulder','right shoulder','left side','right side']
 const areaKey=s=>s.replace('facing','cuff').replace('inner hem','hem').replace(/^binding$/,'collar')
 // Match printRegion in the shader so hovering never repaints HD canvas maps.
 function outline(material,side,top){
- const kfActive={value:-1},kfHover={value:-1}
+ const kfHover={value:-1}
  const body=top&&['front','back'].includes(side)
  const code=k=>k===areaKey(side)?0:body&&masks.includes(k)?1+masks.indexOf(k):-1
- material.userData.mark=(selected,hkfHover)=>{kfActive.value=code(selected);kfHover.value=code(hkfHover)}
+ material.userData.mark=hover=>{kfHover.value=code(hover)}
  material.customProgramCacheKey=()=>body?side:'trim'
  material.onBeforeCompile=shader=>{
-   Object.assign(shader.uniforms,{kfActive,kfHover})
-   shader.fragmentShader='uniform float kfActive,kfHover;\n'+shader.fragmentShader.replace('#include <map_fragment>',`
+   Object.assign(shader.uniforms,{kfHover})
+   shader.fragmentShader='uniform float kfHover;\n'+shader.fragmentShader.replace('#include <map_fragment>',`
    #include <map_fragment>
    vec2 p=vMapUv;
    float region=0.;
@@ -405,9 +406,7 @@ function outline(material,side,top){
    if(p.y>=.969)region=1.;
    else if(p.y<.115&&(p.x<.35||p.x>.65))region=p.x<.5?2.:3.;
    else if(p.x<.083||p.x>.917)region=p.x<.5?4.:5.;`:''}
-   if(region==kfHover)diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.68,1.,.06),.115);
-   vec2 edge=min(p,1.-p);
-   if(kfActive==region&&min(edge.x,edge.y)<.012&&fract((p.x+p.y)*54.)<.6)diffuseColor.rgb=vec3(.52,.91,.01);
+   if(region==kfHover)diffuseColor.rgb=mix(diffuseColor.rgb,vec3(1.),.09);
    `)
  }
 }
@@ -545,7 +544,7 @@ function Garment({ family, config, onPlacement, onBounds, selection, onSelect, o
   },[model,onAreas,family])
   function mark(k){
     hot.current=k
-    for(const mat of Object.values(model.materials))mat.userData.mark(selection,k)
+    for(const mat of Object.values(model.materials))mat.userData.mark(k)
     invalidate()
   }
   useEffect(()=>{mark(null)},[selection,model])
@@ -611,7 +610,7 @@ function Garment({ family, config, onPlacement, onBounds, selection, onSelect, o
   }, [controls, gl])
   useEffect(() => {
     // Compare small print descriptors, never stringify an uploaded image per panel.
-    const { logos, zones, textPositions, frontTile, backTile, front, back, frontInk, backInk, ...shared } = config
+    const { logos, zones, textPositions, typeStyles, textOrder, frontTile, backTile, front, back, frontInk, backInk, ...shared } = config
     for (const [field] of textFields) delete shared[field]
     const common = JSON.stringify(shared)
     Object.entries(model.materials).forEach(([side, mat]) => {
@@ -620,9 +619,9 @@ function Garment({ family, config, onPlacement, onBounds, selection, onSelect, o
       if (['binding','inner collar','lapel','placket'].includes(side)) regions.push('collar')
       if (['front','back'].includes(side)) regions.push('left shoulder','right shoulder','left side','right side','hem')
       const artwork = logos.flatMap(({src,...logo},index)=>regions.includes(logo.side) ? [[index,logo]] : [])
-      const letters = textFields.flatMap(([field])=>{
+      const letters = lettering(config).flatMap(field=>{
         const place = textPlacement(config,field)
-        return regions.includes(place.side) ? [[field,config[field],place]] : []
+        return regions.includes(place.side) ? [[field,config[field],place,typeStyles?.[field]]] : []
       })
       const print = side.endsWith('front') ? [front,frontInk] : side.endsWith('back') ? [back,backInk] : null
       const stamp = common + JSON.stringify([print, regions.map(key=>zones?.[key]), artwork, letters])

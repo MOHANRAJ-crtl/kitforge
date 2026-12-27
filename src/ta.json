@@ -263,5 +263,18 @@
   "Auto": "தானாக",
   "Suggestions are computed locally from KITFORGE’s colour-harmony rules and pattern library. No external AI API is called.": "KITFORGE நிறப் பொருத்த விதிகளும் வடிவ நூலகமும் சாதனத்திலேயே பரிந்துரைகளை உருவாக்குகின்றன. வெளிப்புற AI சேவை பயன்படுத்தப்படாது.",
   "Simulated fulfillment": "உருவகப்படுத்தப்பட்ட விநியோகம்",
-  "Demo checkout. No payment or shipment will occur.": "சோதனை ஆர்டர். பணம் வசூலிக்கப்படாது, பொருள் அனுப்பப்படாது."
+  "Demo checkout. No payment or shipment will occur.": "சோதனை ஆர்டர். பணம் வசூலிக்கப்படாது, பொருள் அனுப்பப்படாது.",
+  "Text element": "எழுத்து உறுப்பு",
+  "Typography": "எழுத்தமைப்பு",
+  "Track order": "ஆர்டரைக் கண்காணிக்க",
+  "Refresh tracking": "கண்காணிப்பைப் புதுப்பிக்க",
+  "View order details": "ஆர்டர் விவரங்களைப் பார்க்க",
+  "Find orders in your account": "உங்கள் கணக்கில் ஆர்டர்களைக் காண்க",
+  "Delivery information": "விநியோகத் தகவல்",
+  "Shipment information is pending.": "அனுப்புகைத் தகவல் நிலுவையில் உள்ளது.",
+  "Current": "தற்போதைய நிலை",
+  "Upcoming": "வரவிருக்கும் நிலை",
+  "Completed": "நிறைவடைந்தது",
+  "Order placed": "ஆர்டர் செய்யப்பட்டது",
+  "Not reached": "அடையப்படவில்லை"
 }

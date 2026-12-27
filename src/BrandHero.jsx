@@ -9,7 +9,8 @@ const media = '/media/brand-hero'
 export default function BrandHero() {
   const film = useRef(null)
   const [playing, setPlaying] = useState(false)
-  const [buffering, setBuffering] = useState(false)
+  const [motionAllowed, setMotionAllowed] = useState(() => !window.matchMedia('(prefers-reduced-motion: reduce)').matches)
+  const [requested, setRequested] = useState(false)
   const [failed, setFailed] = useState(false)
 
   useEffect(() => {
@@ -17,19 +18,29 @@ export default function BrandHero() {
     const preference = window.matchMedia('(prefers-reduced-motion: reduce)')
 
     function applyPreference() {
+      setMotionAllowed(!preference.matches)
+      setRequested(false)
       if (preference.matches) video.pause()
-      else video.play().catch(() => setBuffering(false))
     }
 
-    applyPreference()
     preference.addEventListener('change', applyPreference)
     return () => preference.removeEventListener('change', applyPreference)
   }, [])
 
+  const loadFilm = motionAllowed || requested
+  useEffect(() => {
+    if (loadFilm) film.current.play().catch(() => {})
+  }, [loadFilm])
+
   function toggleFilm() {
     const video = film.current
-    if (video.paused) video.play().catch(() => setBuffering(false))
-    else video.pause()
+    if (!loadFilm) {
+      setRequested(true)
+    } else if (video.paused) {
+      video.play().catch(() => {})
+    } else {
+      video.pause()
+    }
   }
 
   return (
@@ -42,14 +53,15 @@ export default function BrandHero() {
         muted
         loop
         playsInline
-        preload="none"
-        onWaiting={() => setBuffering(true)}
-        onPlaying={() => { setPlaying(true); setBuffering(false) }}
-        onPause={() => { setPlaying(false); setBuffering(false) }}
-        onError={() => { setFailed(true); setBuffering(false) }}
+        preload={loadFilm ? "auto" : "none"}
+        onPlaying={() => setPlaying(true)}
+        onPause={() => setPlaying(false)}
+        onError={() => setFailed(true)}
       >
-        <source src={`${media}/campaign.webm`} type="video/webm" />
-        <source src={`${media}/campaign.mp4`} type="video/mp4" onError={() => { setFailed(true); setBuffering(false) }} />
+        {loadFilm && <>
+          <source src={`${media}/campaign.webm`} type="video/webm" />
+          <source src={`${media}/campaign.mp4`} type="video/mp4" onError={() => setFailed(true)} />
+        </>}
       </video>
       <div className="brand-hero__copy">
         <p className="eyebrow">Custom teamwear</p>
@@ -64,9 +76,9 @@ export default function BrandHero() {
           className="brand-hero__control"
           type="button"
           onClick={toggleFilm}
-          aria-label={playing || buffering ? 'Pause campaign video' : 'Play campaign video'}
+          aria-label={playing ? 'Pause campaign video' : 'Play campaign video'}
         >
-          {buffering ? <span className="brand-hero__spinner" aria-hidden="true" /> : playing ? <Pause size={18} /> : <Play size={18} />}
+          {playing ? <Pause size={18} /> : <Play size={18} />}
         </button>
       )}
     </section>

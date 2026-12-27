@@ -38,10 +38,13 @@ export function textPlacement(config, key) {
 }
 
 export function textMetrics(context, config, key, placement, textureSize) {
-  const size = Math.round(({ number: 115, custom: 29 }[key] ?? 42) * config.textSize)
-  const font = `bold ${size}px ${config.font}`
+  const size = Math.round(({ number: 115, custom: 29 }[key] ?? 42) * (config.typeStyles?.[key]?.size ?? config.textSize))
+  const font = `bold ${size}px ${config.typeStyles?.[key]?.font ?? config.font}`
+  context.save()
   context.font = font
+  context.letterSpacing = (config.typeStyles?.[key]?.spacing || 0) + "px"
   const maxWidth = textureSize * Math.min(.7, Math.min(placement.x, 1 - placement.x) * 1.85)
   const measurement = context.measureText(config[key])
+  context.restore()
   return { font, maxWidth, width: Math.min(measurement.width, maxWidth), size }
 }

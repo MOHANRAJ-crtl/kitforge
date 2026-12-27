@@ -65,17 +65,6 @@
   color: white;
 }
 
-.brand-hero__spinner {
-  width: 17px;
-  height: 17px;
-  border: 2px solid #ffffff60;
-  border-top-color: #c6ff00;
-  border-radius: 50%;
-  animation: brand-buffering .75s linear infinite;
-}
-
-@keyframes brand-buffering { to { transform: rotate(1turn); } }
-
 @media (max-width: 640px) {
   .brand-hero { min-height: 490px; padding-bottom: 70px; }
   .brand-hero__film { object-position: 55% center; }

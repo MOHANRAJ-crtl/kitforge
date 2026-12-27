@@ -1,3 +1,19 @@
+# KITFORGE V1.1 release checkpoint
+
+The last verified production baseline is GitHub main and Render revision `9ddd6555b83d73853cdf31562e5c755432187fea`. This work started from the same revision on `release/kitforge-b620ca1`. The pre-existing uncommitted edits and handoff are copied to `backups/v1.1-9ddd655/`. Reference screenshots, prior builds, generated evidence, local databases and Blender sources stay outside the release commit. Roll back by redeploying the verified Render revision.
+
+- The Studio uses the original HD models and legacy print-zone keys. The neon seam artifacts came from an on-material UV-edge selection shader. The Studio rail and controls carry the neon selection state, and the stage uses a neutral hover cue. Shoulder edits use a three-quarter camera angle. The GLB left/right labels use front-view coordinates, and the Studio translates them to the wearer's perspective while preserving saved configurations.
+- Each text element can override the legacy shared font, size and colour. The existing text positioning, typography, persistence and checkout pipeline carry the overrides. The API regression verifies independent saved and ordered styles and the string player number `07`.
+- Products manages publication, names, descriptions and prices. New drafts inherit the selected base product's approved asset references, sport and fit options. Inventory keeps manual counts separately and recognizes zero and untracked stock. Low stock is 1–10 units. Stock history and automatic deductions are outside this demo's manual inventory workflow.
+- Tracking is at `/tracking/:id`. It uses the existing authorized order read endpoint and renders persisted events. Render remains demo-only under the existing Docker configuration.
+- The hero preloads the existing 18.8 KB matching poster and mounts before the catalogue request resolves. The MP4 fallback already has its metadata before the media data. The WebM and MP4 are preserved. The below-fold turntable loads near the viewport. No media re-encoding was needed.
+- Local cold-cache Chromium benchmark used three runs per size, 75 ms emulated latency, 6 Mbit/s download and a 450 ms catalogue server delay. Desktop median poster response completion went from 1,785 ms to 268 ms and video `playing` from 2,585 ms to 1,409 ms. Mobile went from 1,801 ms to 290 ms for the poster and 3,071 ms to 1,425 ms for video. One campaign-video request was observed per run. Reduced-motion mode held the poster and played on request.
+- Browser QA serves the current `dist/` through the production static server with temp SQLite. Use `CHECK_VISUAL_RELEASE=1` for the two-garment and admin checks, `CHECK_TEXT_RELEASE=1` for text save and reopen, and run without flags for the end-to-end path. The screenshots in `evidence/release/v11-*.png` are local evidence. Native-speaker and physical-device review remain open.
+- Release gates passed locally. The production build retained its existing chunk-size warning. The panel and design-logic checks, isolated backend suite, and API smoke suite passed. The production browser suite passed checkout, tracking, admin status updates, polls, language reload and the 1440, 768 and 390 px viewport checks with zero recorded browser errors or page overflow.
+- Release verification uses `https://kitforge.onrender.com/api/health` for demo mode and the Git revision. Verify home, Studio, tracking and the admin sign-in gate with read-only requests after a fast-forward push.
+
+## Earlier release history
+
 # KITFORGE • Release continuation checkpoint
 
 ## Resume here

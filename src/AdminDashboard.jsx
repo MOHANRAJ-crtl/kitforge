@@ -5,25 +5,94 @@ import {
   Settings, Shield, Shirt, Sparkles, Trash2, Users, Vote, X,
 } from 'lucide-react'
 import PatternAdmin from './patternAdmin'
-import { api, money } from './shared'
+import { api, money, productArt } from './shared'
 import { looks } from './looks'
 import './admin.css'
 
-const TABS = [
-  ['Overview', BarChart3],
-  ['Orders', Package],
-  ['Products', Shirt],
-  ['Sports', Layers],
-  ['Inventory', Boxes],
-  ['Customers', Users],
-  ['Designs', Palette],
-  ['Team quotes', Shield],
-  ['Patterns', LayoutGrid],
-  ['Templates', Sparkles],
-  ['Photo requests', Shield],
-  ['Polls', Vote],
-  ['Settings', Settings],
+const NAVIGATION = [
+  ['Dashboard', [['Overview', BarChart3]]],
+  ['Commerce', [['Orders', Package], ['Customers', Users], ['Team quotes', Shield]]],
+  ['Catalogue', [['Products', Shirt], ['Sports', Layers], ['Inventory', Boxes]]],
+  ['Design management', [['Saved designs', Palette], ['Patterns', LayoutGrid], ['Templates', Sparkles], ['Photo requests', Shield], ['Polls', Vote]]],
+  ['Configuration', [['Settings', Settings]]],
 ]
+
+function stockStatus(stock) {
+  if (stock == null) return 'Untracked'
+  if (stock === 0) return 'Out of stock'
+  return stock <= 10 ? 'Low stock' : 'In stock'
+}
+
+function Catalogue({ products, inventory, query, setQuery, save }) {
+  const [filter, setFilter] = useState('')
+  const [limit, setLimit] = useState(12)
+  const states = inventory ? ['Untracked', 'Out of stock', 'Low stock', 'In stock'] : ['Published', 'Unpublished']
+  const status = p => inventory ? stockStatus(p.stock) : p.available ? 'Published' : 'Unpublished'
+  const matches = products.filter(p =>
+    (!filter || status(p) === filter) && `${p.name} ${p.sportName} ${p.id}`.toLowerCase().includes(query.trim().toLowerCase()))
+  const format = values => ({
+    name: values.get('name').trim(),
+    description: values.get('description').trim(),
+    price: Number(values.get('price')),
+  })
+  return <div className="kfa-card">
+    <div className="kfa-filters">
+      <input type="search" placeholder="Search products" aria-label="Search products" value={query} onChange={e => {setQuery(e.target.value); setLimit(12)}} />
+      <select aria-label={inventory ? 'Stock status' : 'Publish status'} value={filter} onChange={e => {setFilter(e.target.value); setLimit(12)}}>
+        <option value="">All statuses</option>
+        {states.map(state => <option key={state}>{state}</option>)}
+      </select>
+    </div>
+    {inventory ? <p className="kfa-empty">Leave quantity blank for untracked stock. Low stock is 10 units or fewer. Counts are adjusted manually.</p> :
+      <details className="kfa-catalogue-editor"><summary>Add product</summary>
+        <form className="stack" onSubmit={async e => {
+          e.preventDefault()
+          const form = e.currentTarget
+          const f = new FormData(form)
+          if (await save('/admin/products', {...format(f), sourceProduct: f.get('sourceProduct')}, undefined, 'POST')) form.reset()
+        }}>
+          <label>Base product<select name="sourceProduct" required>
+            {products.map(p => <option key={p.id} value={p.id}>{p.name} · {p.sportName} · {p.id}</option>)}
+          </select></label>
+          <p className="kfa-empty">The new draft inherits the base product’s sport, fit options and approved assets.</p>
+          <label>Product name<input name="name" required minLength={2} maxLength={100} /></label>
+          <label>Description<textarea name="description" maxLength={600} /></label>
+          <label>Base price (₹)<input type="number" name="price" min="1" max="1000000" required /></label>
+          <button className="button lime">Create draft</button>
+        </form>
+      </details>}
+    <div className="kfa-list">{matches.slice(0, limit).map(p => inventory ?
+      <form className="kfa-row" key={p.id} onSubmit={e => {
+        e.preventDefault()
+        const stock = new FormData(e.currentTarget).get('stock')
+        save(`/admin/inventory/${p.id}`, {stock: stock === '' ? null : Number(stock)})
+      }}>
+        <div><strong>{p.name}</strong><small>{p.sportName} · {p.id}</small></div>
+        <span className="kfa-pill">{status(p)}</span>
+        <label>Quantity<input name="stock" type="number" min="0" max="100000" defaultValue={p.stock ?? ''} placeholder="Untracked" /></label>
+        <button className="button lime">Save stock</button>
+      </form> :
+      <details key={p.id} className="kfa-catalogue-editor">
+        <summary><img src={productArt(p)} alt="" loading="lazy" /><span><strong>{p.name}</strong><small>{p.sportName} · {p.family} · {money(p.price)}</small></span><span className="kfa-pill">{status(p)}</span></summary>
+        <form className="stack" onSubmit={e => {
+          e.preventDefault()
+          const f = new FormData(e.currentTarget)
+          save(`/admin/products/${p.id}`, {...format(f), available: f.has('available')})
+        }}>
+          <label>Product name<input name="name" required minLength={2} maxLength={100} defaultValue={p.name} /></label>
+          <label>Description<textarea name="description" maxLength={600} defaultValue={p.description} /></label>
+          <label>Base price (₹)<input name="price" type="number" min="1" max="1000000" required defaultValue={p.price} /></label>
+          <p className="kfa-empty">Sizes {p.sizes.join(', ')} · Fits {p.fits.join(', ')}</p>
+          <p className="kfa-empty">Model <code>/models/{p.family}.glb</code> · <a className="kfa-link" href={productArt(p)}>Product image</a></p>
+          <label className="checkbox"><input type="checkbox" name="available" defaultChecked={p.available} /> Published</label>
+          <button className="button lime">Save product</button>
+        </form>
+      </details>)}
+    {!matches.length && <p className="kfa-empty">No matching products.</p>}
+    {limit < matches.length && <button className="button outline" onClick={() => setLimit(limit + 12)}>Show more ({matches.length - limit})</button>}
+    </div>
+  </div>
+}
 
 import {EventLog} from './Tracking'
 
@@ -36,13 +105,14 @@ export default function AdminDashboard({ data, error, loading, session, reload, 
   const [orderTerm,setOrderTerm]=useState('')
   const [statusFilter,setFilter]=useState('')
 
-  async function patch(path, body, confirmText) {
+  async function patch(path, body, confirmText, method = 'PATCH') {
     if (confirmText && !confirm(confirmText)) return
     try {
-      await api(path, { method: 'PATCH', body }, session)
+      await api(path, { method, body }, session)
       setMessage('Saved.')
       reload()
       refresh()
+      return true
     } catch (err) {
       setMessage(err.message)
     }
@@ -69,17 +139,17 @@ export default function AdminDashboard({ data, error, loading, session, reload, 
           <img src="/art/kf.svg" alt="" />
           <span>KITFORGE Admin</span>
         </div>
-        {TABS.map(([name, Icon]) => (
+        {NAVIGATION.map(([group, items]) => <div className="kfa-nav-group" key={group}><span>{group}</span>{items.map(([name, Icon]) => (
           <button
             key={name}
             type="button"
             className={tab === name ? 'active' : ''}
             aria-current={tab === name ? 'page' : undefined}
-            onClick={() => { setTab(name); setQuery(''); setInspectOrder(null) }}
+            onClick={() => { setTab(name); setQuery(''); setInspectOrder(null); setMessage('') }}
           >
             <Icon size={17} /> {name}
           </button>
-        ))}
+        ))}</div>)}
       </aside>
 
       <section className="kfa-main">
@@ -98,6 +168,7 @@ export default function AdminDashboard({ data, error, loading, session, reload, 
               {[
                 ['Products', data.products.length],
                 ['Orders', data.orders.length],
+                ['Pending design reviews', activeOrders.filter(o => ['Placed', 'Design review', 'Design revision required'].includes(o.status)).length],
                 ['Recorded order value', money(orderValue)],
                 ['Customers', data.customers?.length ?? 0],
                 ['Saved designs', data.designs?.length ?? 0],
@@ -113,6 +184,8 @@ export default function AdminDashboard({ data, error, loading, session, reload, 
             </div>
             <div className="kfa-card">
               <h2>Recent orders</h2>
+              <div className="kfa-filters">{['Orders', 'Products', 'Inventory'].map(name =>
+                <button key={name} className="button outline" onClick={() => setTab(name)}>{name}</button>)}</div>
               {data.orders.length === 0 ? (
                 <p className="kfa-empty">No orders recorded yet.</p>
               ) : (
@@ -120,7 +193,7 @@ export default function AdminDashboard({ data, error, loading, session, reload, 
                   <table className="kfa-table">
                     <thead><tr><th>Order ID</th><th>Customer</th><th>Status</th><th>Payment</th><th>Total</th></tr></thead>
                     <tbody>
-                      {data.orders.slice(0, 8).map(o => (
+                      {[...data.orders].sort((a,b) => b.created.localeCompare(a.created)).slice(0, 8).map(o => (
                         <tr key={o.id}>
                           <td><button type="button" className="kfa-link" onClick={() => { setTab('Orders'); setInspectOrder(o) }}>{o.id}</button></td>
                           <td>{o.owner}</td>
@@ -217,40 +290,8 @@ export default function AdminDashboard({ data, error, loading, session, reload, 
           </div>
         )}
 
-        {data && (tab === 'Products' || tab === 'Inventory') && (
-          <div className="kfa-card">
-            <input type="search" placeholder="Search products" aria-label="Search products" value={query} onChange={e => setQuery(e.target.value)} />
-            <div className="kfa-list">
-              {data.products
-                .filter(p => `${p.name} ${p.sportName}`.toLowerCase().includes(query.toLowerCase()))
-                .map(p => (
-                  <form
-                    key={p.id}
-                    className="kfa-row"
-                    onSubmit={e => {
-                      e.preventDefault()
-                      const f = new FormData(e.currentTarget)
-                      const body = { price: Number(f.get('price')), available: f.has('available') }
-                      const fam = f.get('family')
-                      if (fam) body.family = fam
-                      const stock = f.get('stock')
-                      if (stock !== null && stock !== '') body.stock = Number(stock)
-                      patch(`/admin/products/${p.id}`, body)
-                    }}
-                  >
-                    <div>
-                      <strong>{p.name}</strong>
-                      <small>{p.sportName} · {p.family}</small>
-                    </div>
-                    <label>Price (₹)<input type="number" name="price" min="1" defaultValue={p.price} required /></label>
-                    <label>Stock<input type="number" name="stock" min="0" defaultValue={p.stock ?? ''} placeholder="Unset" /></label>
-                    <label className="checkbox"><input type="checkbox" name="available" defaultChecked={p.available} /> Available</label>
-                    <button className="button outline" type="submit">Save</button>
-                  </form>
-                ))}
-            </div>
-          </div>
-        )}
+        {data && (tab === 'Products' || tab === 'Inventory') &&
+          <Catalogue key={tab} products={data.products} inventory={tab === 'Inventory'} {...{query, setQuery}} save={patch} />}
 
         {data && tab === 'Sports' && (
           <div className="kfa-card kfa-grid">
@@ -261,7 +302,7 @@ export default function AdminDashboard({ data, error, loading, session, reload, 
         )}
 
         {data && tab === 'Customers' && (
-          <div className="kfa-card">
+          <div className="kfa-card kfa-table-wrap">
             {!data.customers?.length ? <p className="kfa-empty">No registered users yet.</p> : (
               <table className="kfa-table">
                 <thead><tr><th>Name</th><th>Email</th><th>Role</th></tr></thead>
@@ -271,7 +312,7 @@ export default function AdminDashboard({ data, error, loading, session, reload, 
           </div>
         )}
 
-        {data && tab === 'Designs' && (
+        {data && tab === 'Saved designs' && (
           <div className="kfa-card kfa-grid">
             {!data.designs?.length ? <p className="kfa-empty">No saved customer designs yet.</p> : data.designs.map(d => (
               <div className="kfa-mini" key={d.id}>
@@ -327,7 +368,7 @@ export default function AdminDashboard({ data, error, loading, session, reload, 
         )}
 
         {data && tab === 'Photo requests' && (
-          <div className="kfa-card">
+          <div className="kfa-card kfa-table-wrap">
             <p className="kfa-empty" style={{ marginBottom: 12 }}>Only non-PII reconstruction metrics are logged. Customer photographs are processed locally and never stored on the server.</p>
             {!data.photoRequests?.length ? <p className="kfa-empty">No Photo-to-Jersey analyses logged yet.</p> : (
               <table className="kfa-table">

@@ -1,5 +1,5 @@
 import {t} from './language'
-import {Orders,EventLog} from './Tracking'
+import {Orders,EventLog,FulfillmentTimeline} from './Tracking'
 import PatternAdmin from './patternAdmin'
 import AdminDashboard from './AdminDashboard'
 import { useEffect, useRef, useState } from 'react'
@@ -539,33 +539,65 @@ export function Checkout({ cart, setCart, session, products, paymentMode }) {
     </main>
   )
 }
-export function Tracking() {
+export function Tracking({ session, products }) {
   const navigate = useNavigate()
+  const { id } = useParams()
+  const [revision, refresh] = useState(0)
+  const { data, error, loading } = useResource(
+    session && id ? `/orders/${encodeURIComponent(id)}` : null, session, revision,
+  )
+  const order = data?.id === id ? data : null
+  if (id && !session) return <SignInPrompt next={`/tracking/${encodeURIComponent(id)}`} />
   return (
-    <main className="section interior">
-      <div className="form-card">
-        <h1>{t('Order tracking.')}</h1>
-        <form
-          className="stack"
-          onSubmit={(e) => {
-            e.preventDefault()
-            navigate(
-              `/orders/${encodeURIComponent(new FormData(e.currentTarget).get('order').trim())}`,
-            )
-          }}
-        >
-          <label>
-            {t('Order ID')}
-            <input name="order" required maxLength="60" />
-          </label>
-          <button className="button lime">
-            Track order <ArrowRight size={17} />
-          </button>
-        </form>
-        <p>
-          <Link to="/account">Find your orders in your account →</Link>
-        </p>
-      </div>
+    <main className="section interior tracking-page">
+      <h1>{t('Order tracking.')}</h1>
+      <form className="form-card tracking-lookup" onSubmit={e => {
+        e.preventDefault()
+        const key = new FormData(e.currentTarget).get('order').trim().toLowerCase()
+        if (key === id) refresh(n => n + 1)
+        else navigate(`/tracking/${encodeURIComponent(key)}`)
+      }}>
+        <label>{t('Order ID')}
+          <input key={id} name="order" defaultValue={id || ''} required
+            pattern="[a-fA-F0-9]{24}" title={t('Enter the 24-character order ID')} spellCheck={false} />
+        </label>
+        <button className="button lime">{t('Track order')} <ArrowRight size={17} /></button>
+        <Link to="/account">{t('Find orders in your account')}</Link>
+      </form>
+      {id && loading && <p role="status">{t('Loading order…')}</p>}
+      {id && error && <p role="alert" className="error">{error}</p>}
+      {order && <div className="commerce-grid">
+        <div className="form-card stack">
+          <FulfillmentTimeline order={order} />
+          <div className="tracking-actions">
+            <button className="button outline" onClick={() => refresh(n => n + 1)}>{t('Refresh tracking')}</button>
+            <Link className="button outline" to={`/orders/${order.id}`}>{t('View order details')}</Link>
+            {order.supportEmail ? <a className="button outline" href={`mailto:${order.supportEmail}?subject=${encodeURIComponent('KITFORGE order ' + order.id)}`}>{t('Support')}</a> :
+              <Link className="button outline" to="/info/contact">{t('Support')}</Link>}
+          </div>
+        </div>
+        <aside className="form-card stack">
+          <h2>{t('Order summary')}</h2>
+          <small className="tracking-id">{order.id}</small>
+          {order.items.map((item, index) => {
+            const product = products.find(p => p.id === item.product)
+            const thumbnail = item.preview || (product && productArt(product))
+            return <div className="tracking-item" key={index}>
+              {thumbnail && <img src={thumbnail} alt="" loading="lazy" />}
+              <span><strong>{item.name}</strong><br />{item.quantity} × {money(item.unitPrice)}</span>
+            </div>
+          })}
+          <strong>{t('Total')} {money(order.total)}</strong>
+          <h2>{t('Delivery information')}</h2>
+          {order.shipping && <address>{order.shipping.name}<br />{order.shipping.address}<br />{order.shipping.city}, {order.shipping.state} {order.shipping.pin}</address>}
+          {order.courier && <p>{order.courier}</p>}
+          {order.tracking && <p>{t('Tracking reference')} {order.tracking}</p>}
+          {order.eta && <p>{t('Estimated delivery')} {order.eta}</p>}
+          {!order.tracking && <p>{t('Shipment information is pending.')}</p>}
+          {order.payment !== 'Demo order' && order.trackingUrl?.startsWith('https://') &&
+            <a href={order.trackingUrl} target="_blank" rel="noreferrer">{t('Track with courier')}</a>}
+        </aside>
+      </div>}
     </main>
   )
 }
@@ -607,6 +639,7 @@ export function Order({ session, carrierTracking, add }) {
               <CheckCircle2 size={16} />
               {t(data.status)}
             </div>
+            <Link className="button outline" to={`/tracking/${data.id}`}>{t("Track order")}</Link>
             <EventLog order={data}/>
             <Link className="button outline" to="/info/contact">{t('Support')}</Link>
             {data.supportEmail&&<a className="button outline" href={`mailto:${data.supportEmail}?subject=${encodeURIComponent('KITFORGE order '+data.id)}`}>
