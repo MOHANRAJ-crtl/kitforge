@@ -28,3 +28,16 @@ The homepage campaign cover is AI-generated artwork created for KitForge. The At
 The public Spized football collection and configurator informed the light workspace, garment framing and visual design browsing. KitForge uses its own garment files, graphics, thumbnails and interface. Reference pages: https://www.spized.com/en/custom-football-kit and https://www.spized.com/en/configurator .
 
 For V3 the catalogue selects the shared GLB renders for all garment cards and colour variants. The four V2 photographic studies remain available in public/art/packshots as source artwork.
+
+
+## V1.2.1 homepage photography and renders
+
+New photographs were downloaded locally and exported as responsive 640/1280 WebP variants. They are editorial sports imagery. The interactive kit preview and inspection crops are rendered from the approved jersey GLB and existing Studio templates.
+
+| Local asset | Photographer and original | License |
+| --- | --- | --- |
+| `public/art/forge/football-*.webp` | [Franco Monsalvo, football training](https://www.pexels.com/photo/football-player-kicking-ball-on-field-30612730/) | [Pexels License](https://www.pexels.com/license/) |
+| `public/art/forge/volleyball-*.webp` | [Pavel Danilyuk, indoor volleyball](https://www.pexels.com/photo/volleyball-player-in-black-shirt-spiking-a-ball-6203501/) | [Pexels License](https://www.pexels.com/license/) |
+| `public/art/forge/team-*.webp` | [Ollie Craig, rugby team huddle](https://www.pexels.com/photo/rugby-team-huddle-on-training-field-outdoors-34085835/) | [Pexels License](https://www.pexels.com/license/) |
+
+Cricket, basketball, badminton, tennis, field hockey, and kabaddi draw on the original project-supplied athlete library. The homepage uses a tighter editorial crop of the supplied kabaddi image. The existing campaign video and poster remain unmodified.

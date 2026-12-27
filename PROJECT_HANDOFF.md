@@ -1,3 +1,15 @@
+# KITFORGE V1.2.1 competition polish
+
+V1.2 is recoverable at `4e6f3d375f4157f637da8ca29abd662131b0cb70`. Its production build, revision and handoff are preserved under `backups/v1.2.1-4e6f3d3/`. Restore that Render revision to roll back. Benchmarks, visual captures and source photography used for comparison stay local.
+
+- The homepage below the hero uses a lime sports selector, an asymmetric yellow catalogue, a violet template stage, an ivory garment inspection gallery, a cyan journey, orange team tools, and a distinct team campaign. New photographs are local responsive WebP variants with their source credits and licenses in ASSETS.md. The twelve front/back look renders and inspection views came from the existing jersey model. Look selections still transfer to Studio.
+- FORGE ASSEMBLY uses the existing sleeve, collar and jersey silhouettes as inline SVG layers with a scanning highlight. It clears when the real model arrives. Reduced motion displays assembled art, and the existing Studio error boundary still handles failures. The website startup sequence, hero component, hero CSS, media, catalogue models, admin and backend are unchanged.
+- The production build and `CHECK_POLISH_RELEASE=1` browser regression passed. Chromium verified all eight sport assets and links, Relay's rear preview and Studio transfer, the delayed GLB loader, reduced motion and 390/768/1440 px layouts with no browser errors or horizontal overflow.
+- Under the same cold-cache benchmark as V1.2 (three runs per viewport, 75 ms latency, 6 Mbit/s download and 450 ms catalogue response delay), median playback changed from 1,198 to 1,214 ms at 1440 px and from 1,183 to 1,198 ms at 390 px. The poster completed in 272/269 ms on the revised build. Every run made one campaign-video request. Reduced-motion mode requested the video only after explicit play.
+- Physical-device review remains open. The production build retains the existing Three.js chunk-size warning. Verify Render's demo health revision, homepage and direct Studio URL using read-only traffic after pushing.
+
+## V1.2 history
+
 # KITFORGE V1.2 release checkpoint
 
 V1.2 continues the verified V1.1 commit `333e751ad8f24ce331d171fa8f525bb328b65a5c`. The V1.1 build, revision and handoff are saved in `backups/v1.2-333e751/`. Redeploy that revision for rollback. Backups, screenshots, test SQLite and reference files stay local.

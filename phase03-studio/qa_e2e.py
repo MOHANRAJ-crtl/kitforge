@@ -123,6 +123,51 @@ try:
             assert page.locator(".kf-kit-art img").first.get_attribute("src").endswith("-back.webp")
             page.locator(".kf-sample-list").get_by_role("button", name="Relay", exact=True).click()
             assert page.get_by_role("link", name="Open this design in Studio").get_attribute("href").endswith("?look=relay")
+        if os.getenv("CHECK_POLISH_RELEASE"):
+            page.locator(".kf-discovery").wait_for()
+            page.wait_for_function('document.querySelector(".brand-hero video").currentTime > 0')
+            sports = ["cricket", "football", "kabaddi", "basketball", "volleyball", "badminton", "tennis", "field-hockey"]
+            for i, sport in enumerate(sports):
+                page.locator(".kf-sport-picker button").nth(i).click()
+                feature = page.locator(f'.kf-sport-feature[data-sport="{sport}"] img')
+                feature.scroll_into_view_if_needed()
+                page.wait_for_function("selector => document.querySelector(selector)?.naturalWidth > 0",
+                                       arg=f'.kf-sport-feature[data-sport="{sport}"] img')
+                assert page.locator(".kf-sport-caption a").get_attribute("href") == "/sports/" + sport
+            page.locator(".kf-sport-picker").get_by_role("button", name="Football").click()
+            for width in [390, 768, 1440]:
+                page.set_viewport_size({"width": width, "height": 900})
+                for section in [".kf-discovery", ".kf-featured", ".kf-design-lab", ".kf-detail-story", ".kf-closing"]:
+                    page.locator(section).scroll_into_view_if_needed()
+                    assert page.evaluate("document.documentElement.scrollWidth <= innerWidth + 2"), (width, section)
+                    if os.getenv("CAPTURE_RELEASE") and width in (390, 1440):
+                        page.screenshot(path=OUT / f"v121-{width}-{section.removeprefix('.kf-')}.png")
+            page.locator(".kf-design-preview").get_by_role("button", name="Back view").click()
+            assert page.locator(".kf-design-art img").get_attribute("src") == "/art/forge/relay-back.webp"
+            page.wait_for_function('document.querySelector(".kf-design-art img").naturalWidth > 0')
+            assert page.locator(".kf-detail-story img").count() == 3
+            page.wait_for_function('document.querySelector(".kf-closing img").naturalWidth > 0')
+            page.emulate_media(reduced_motion="reduce")
+            assert page.locator(".kf-design-art").evaluate("el => getComputedStyle(el).animationName") == "none"
+            pending = []
+            page.route("**/models/*.glb*", lambda route: pending.append(route))
+            with page.expect_request(lambda request: "/models/" in request.url and ".glb" in request.url):
+                page.get_by_role("link", name="Open this design in Studio").click()
+            page.wait_for_url("**/studio/football-2?look=relay")
+            loader = page.locator(".viewport .kf-jersey-loading")
+            loader.get_by_text("FORGE ASSEMBLY", exact=True).wait_for()
+            assert loader.locator(".forge-left").evaluate("el => getComputedStyle(el).animationName") == "none"
+            for _ in range(20):
+                if pending:
+                    break
+                page.wait_for_timeout(50)
+            assert pending, "Expected intercepted garment request"
+            pending.pop().continue_()
+            loader.wait_for(state="detached")
+            assert page.locator('.kfhex input[aria-label="HEX"]').input_value() == "#D95B32"
+            assert not errors, errors[:10]
+            print("All eight sports loaded and linked correctly, three responsive widths passed, Relay transferred, and reduced-motion Forge Assembly cleared after GLB load.", flush=True)
+            sys.exit(0)
         page.goto(URL+"/shop")
         page.locator(".header").wait_for()
         # 1. Sign in as admin (isolated temp DB)

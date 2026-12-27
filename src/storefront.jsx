@@ -70,6 +70,13 @@ const faq = [
     'Open Saved in the studio for the original product. Designs saved when signed in can be loaded from another device.',
   ],
 ]
+const campaignSports = new Set(['football', 'volleyball'])
+function CampaignPhoto({ name, alt = '', sizes }) {
+  return <img src={`/art/forge/${name}-1280.webp`}
+    srcSet={`/art/forge/${name}-640.webp 640w, /art/forge/${name}-1280.webp 1280w`}
+    {...{ alt, sizes }} loading="lazy" decoding="async" />
+}
+
 function SportsDiscovery({ sports, products }) {
   const [selection, setSelection] = useState(null)
   const sport = sports.find(item => item.id === selection) ?? sports[0]
@@ -81,22 +88,24 @@ function SportsDiscovery({ sports, products }) {
       <Link to="/sports">{t('View all sports')} <ArrowUpRight size={18} /></Link>
     </header>
     <div className="kf-discovery-grid">
-      <div className="kf-sport-picker" aria-label={t('Choose a sport')}>
-        {sports.map(item => <button type="button" key={item.id} aria-pressed={item.id === sport.id} onClick={() => setSelection(item.id)}>
-          {item.name}<ArrowUpRight aria-hidden="true" size={17} />
-        </button>)}
+      <div className="kf-sport-feature" key={sport.id} data-sport={sport.id}>
+        {campaignSports.has(sport.id) ?
+          <CampaignPhoto name={sport.id} alt={sport.name} sizes="(max-width: 760px) 92vw, 65vw" /> :
+          <img src={sport.id === 'kabaddi' ? '/art/forge/kabaddi.webp' : sportImage(sport)} alt={sport.name} loading="lazy" decoding="async" />}
       </div>
-      <div className="kf-sport-feature" key={sport.id}>
-        <img src={sportImage(sport)} alt="" loading="lazy" />
-        <div className="kf-sport-caption">
-          <h3>{sport.name}</h3>
-          <Link className="button lime" to={`/sports/${sport.id}`}>{t('Shop')} {sport.name} <ArrowUpRight size={16} /></Link>
-        </div>
+      <div className="kf-sport-caption">
+        <h3>{sport.name}</h3>
+        <Link className="button lime" to={`/sports/${sport.id}`}>{t('Shop')} {sport.name} <ArrowUpRight size={16} /></Link>
       </div>
       {product && <Link className="kf-sport-product" to={`/product/${product.id}`}>
-        <img src={productArt(product)} alt="" loading="lazy" />
+        <img src={productArt(product)} alt="" loading="lazy" decoding="async" />
         <span>{product.name} <ArrowUpRight size={17} /></span>
       </Link>}
+    </div>
+    <div className="kf-sport-picker" aria-label={t('Choose a sport')}>
+      {sports.map(item => <button type="button" key={item.id} aria-pressed={item.id === sport.id} onClick={() => setSelection(item.id)}>
+        {item.name}<ArrowUpRight aria-hidden="true" size={17} />
+      </button>)}
     </div>
   </section>
 }
@@ -129,22 +138,47 @@ function FeaturedKit({ product, wishlist, toggle }) {
 
 function DesignShowcase({ product }) {
   const [selected, setSelected] = useState('atlas')
+  const [back, setBack] = useState(false)
   const samples = looks.filter(look => look.hasImage)
   const look = samples.find(item => item.id === selected) ?? samples[0]
+  const side = back ? 'back' : 'front'
   return <section className="kf-design-lab" aria-labelledby="design-lab-title">
-    <div className="kf-design-preview" style={{ '--sample': look.ground }}>
-      <img key={look.id} src={`/art/looks/${product.family}-${look.id}.webp?fit=2`} alt={`${look.name} jersey preview`} loading="lazy" />
-      <span>{look.name} / {look.pattern}</span>
-    </div>
     <div className="kf-design-copy">
       <h2 id="design-lab-title">{t('Make it your kit.')}</h2>
       <p>{t('Try a starting design. In the Studio, change individual panels, upload logos, and style team names, player names and numbers.')}</p>
+    </div>
+    <div className="kf-design-preview">
+      <div className="kf-design-art" key={look.id + side}>
+        <img src={`/art/forge/${look.id}-${side}.webp`} alt={`${look.name}, ${side}`} loading="lazy" decoding="async" />
+      </div>
+      <div className="kf-view-control" aria-label={t('Garment view')}>
+        <button type="button" aria-pressed={!back} onClick={() => setBack(false)}>{t('Front view')}</button>
+        <button type="button" aria-pressed={back} onClick={() => setBack(true)}>{t('Back view')}</button>
+      </div>
+      <span>{look.name} / {look.pattern}</span>
+    </div>
+    <div className="kf-design-controls">
       <div className="kf-sample-list" aria-label={t('Starting designs')}>
         {samples.map(item => <button type="button" key={item.id} aria-pressed={item.id === look.id} onClick={() => setSelected(item.id)}>
           <i style={{background: item.colors[0]}} aria-hidden="true" /> {item.name}
         </button>)}
       </div>
       <Link className="button lime" to={`/studio/${product.id}?look=${look.id}`}>{t('Open this design in Studio')} <ArrowUpRight size={18} /></Link>
+    </div>
+  </section>
+}
+
+function GarmentDetails({ product }) {
+  return <section className="kf-detail-story">
+    <div className="kf-detail-copy">
+      <h2>{t('In the details.')}</h2>
+      <p>{t('Look closer at collars, cuffs, seams and printed panels. Rotate the garment in Studio and check how your design reads from every side.')}</p>
+      <Link to={product ? `/studio/${product.id}?look=atlas` : '/studio'} className="button outline">{t('Inspect a kit in 3D')} <ArrowUpRight size={18} /></Link>
+    </div>
+    <div className="kf-inspection">
+      {[['atlas-angled','Atlas'], ['detail-neck','Collar & print'], ['detail-sleeve','Sleeve & seam']].map(([image, title]) =>
+        <figure key={image}><img src={`/art/forge/${image}.webp`} alt={t(title)} loading="lazy" decoding="async" /><figcaption>{t(title)}</figcaption></figure>
+      )}
     </div>
   </section>
 }
@@ -179,14 +213,7 @@ export function Home({ sports, products, catalogueReady, wishlist, toggle }) {
         <div className="kf-editorial-products">{featured.map(product => <FeaturedKit key={product.id} {...{product,wishlist,toggle}} />)}</div>
       </section>
       {sample && <DesignShowcase product={sample} />}
-      <section className="kf-detail-story">
-        <div className="kf-detail-image"><img src="/media/designer-fit-poster.webp" loading="lazy" alt={t('Close-up of the Studio jersey render')} /></div>
-        <div className="kf-detail-copy">
-          <h2>{t('In the details.')}</h2>
-          <p>{t('Look closer at collars, cuffs, seams and printed panels. Rotate the garment in Studio and check how your design reads from every side.')}</p>
-          <Link to={sample ? `/studio/${sample.id}` : '/studio'} className="button outline">{t('Inspect a kit in 3D')} <ArrowUpRight size={18} /></Link>
-        </div>
-      </section>
+      <GarmentDetails product={sample} />
       <section className="kf-journey">
         <h2>{t('How customization works.')}</h2>
         <ol>{steps.map(([Icon, title, href], index) => <li key={title}><Link to={href}>
@@ -201,7 +228,7 @@ export function Home({ sports, products, catalogueReady, wishlist, toggle }) {
         </div>
       </section>
       <section className="kf-closing">
-        <img src="/art/athletes/football.webp" loading="lazy" alt="" />
+        <CampaignPhoto name="team" alt="" sizes="100vw" />
         <div><h2>{t('Take the field in your own design.')}</h2><Link className="button lime" to="/studio">{t('Start designing')} <ArrowUpRight size={18} /></Link></div>
       </section>
     </>}
