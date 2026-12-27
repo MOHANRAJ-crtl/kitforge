@@ -255,9 +255,26 @@ def run_phone_and_fallback(browser, url):
     broken.goto(url + "/studio/football-2")
     broken.get_by_text("Showing the catalogue image.", exact=False).wait_for()
     broken.wait_for_function("() => document.querySelector('.kf-preview-fallback img')?.naturalWidth > 0")
-    assert broken.get_by_role("button", name="Retry 3D preview").is_visible()
+    broken.get_by_role("button", name="Retry 3D preview").click(trial=True)
     unsupported.close()
     print("Unsupported WebGL fallback PASS", flush=True)
+
+    recovery = browser.new_context(viewport={"width": 1366, "height": 768}, reduced_motion="reduce")
+    page = recovery.new_page()
+    page.add_init_script(VIEW_PROBE)
+    model_request = "**/models/jersey.glb?*"
+    page.route(model_request, lambda route: route.fulfill(status=503, body="Synthetic load failure"))
+    page.goto(url + "/studio/football-2")
+    page.get_by_text("Showing the catalogue image.", exact=False).wait_for()
+    page.unroute(model_request)
+    page.get_by_role("button", name="Retry 3D preview").click()
+    matrix(page)
+    page.locator(CANVAS).evaluate("el => el.getContext('webgl2').getExtension('WEBGL_lose_context').loseContext()")
+    page.get_by_text("The graphics context was interrupted.", exact=False).wait_for()
+    page.get_by_role("button", name="Retry 3D preview").click()
+    mouse_orbit(page)
+    recovery.close()
+    print("GLB failure and WebGL context loss, visible retry and restored camera PASS", flush=True)
 
 
 def run_browser_matrix(pw, url):

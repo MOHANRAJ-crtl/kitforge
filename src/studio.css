@@ -228,6 +228,7 @@
 @media(min-width:901px){.kfdesk nav button{height:clamp(54px,8vh,68px);border-radius:9px}.kfdesk aside :is(.stack,.kfstack,form){gap:10px}}
 .kf-viewport-canvas canvas { touch-action: none; }
 .kf-preview-fallback { height: 100%; padding: 12px 16px 48px; display: grid; grid-template-rows: minmax(0, 1fr) auto auto; justify-items: center; gap: 6px; text-align: center; color: #171b19; }
+.kfdesk .viewport .kf-preview-fallback { padding-bottom: 110px; }
 .kf-preview-fallback img { width: 100%; height: 100%; object-fit: contain; }
 .kf-preview-fallback button { background: white; border: 1px solid #a3aba4; border-radius: 6px; padding: 6px 10px; }
 .p2j-construction { display: flex; flex-wrap: wrap; gap: 8px; min-width: 0; }
