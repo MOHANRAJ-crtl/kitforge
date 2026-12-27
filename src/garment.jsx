@@ -1,7 +1,8 @@
 import { JerseyLoading } from './Loading'
 import { lettering, textFields, textMetrics, textPlacement } from './garmentPlacement'
 import {lowerBody} from './looks'
-import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import {productArt} from './shared'
+import { Component, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Canvas, useFrame, useThree, useLoader } from '@react-three/fiber'
 import { OrbitControls, useGLTF } from '@react-three/drei'
 import {
@@ -411,17 +412,23 @@ function outline(material,side,top){
    `)
  }
 }
-function Garment({ family, config, onPlacement, onBounds, selection, onSelect, onAreas }) {
+function garmentModel(family, config) {
   const customizable=['polo','jersey','long','sleeveless'].includes(family)
   const cut=config.cut || (family==='long'?'long':family==='sleeveless'?'tank':'short')
   const neck=config.neck || (family==='polo'?'polo':'crew')
-  const modelId=customizable && (config.cut||config.neck)?cut+'-'+neck:family
-  const {scene}=useGLTF('/models/'+modelId+'.glb?fit=3')
+  return customizable && (config.cut||config.neck) ? cut+'-'+neck : family
+}
+const modelURL = modelId => '/models/'+modelId+'.glb?fit=3'
+const noImages = []
+function Garment({ family, modelId, config, compact: lowQuality, onPlacement, placementMode, onBounds, selection, onSelect, onAreas }) {
+  const {scene}=useGLTF(modelURL(modelId))
   const [normal, roughness] = useLoader(TextureLoader, weaveURLs)
   const { invalidate, controls, gl, raycaster } = useThree()
-  const compact = useThree(s=>s.size.width<620 || s.gl.capabilities.maxTextureSize<2048)
-  const [images, setImages] = useState([])
+  const smallStage = useThree(s=>s.size.width<620 || s.gl.capabilities.maxTextureSize<2048)
+  const compact = smallStage || lowQuality
+  const [loadedImages, setImages] = useState(null)
   const logoSources = JSON.stringify([...config.logos.map((logo) => logo.src),config.frontTile||'',config.backTile||''])
+  const images = loadedImages?.sources === logoSources ? loadedImages.images : noImages
   useEffect(() => {
     let live = true
     Promise.all(
@@ -436,7 +443,7 @@ function Garment({ family, config, onPlacement, onBounds, selection, onSelect, o
           }),
       ),
     ).then((result) => {
-      if (live) setImages(result)
+      if (live) setImages({ sources: logoSources, images: result })
     })
     return () => {
       live = false
@@ -498,10 +505,13 @@ function Garment({ family, config, onPlacement, onBounds, selection, onSelect, o
   }, [scene,normal,roughness,compact,gl,modelId])
   useEffect(()=>onBounds(model.bounds),[model,onBounds])
   const drag = useRef(null)
+  const placement = useRef(onPlacement)
+  useEffect(() => { placement.current = onPlacement }, [onPlacement])
 
   function hit(side, uv) {
     if (!uv) return null
-    for (let index = config.logos.length - 1; index >= 0; index--) {
+    if (placementMode !== 'Logos' && placementMode !== 'Text') return null
+    for (let index = placementMode === 'Logos' ? config.logos.length - 1 : -1; index >= 0; index--) {
       const logo = config.logos[index]
       const image = images[index]
       if (logo.side !== side || !image) continue
@@ -514,6 +524,7 @@ function Garment({ family, config, onPlacement, onBounds, selection, onSelect, o
         return { key: index, x: logo.x, y: logo.y }
       }
     }
+    if (placementMode !== 'Text') return null
     const ctx = model.materials[side]?.map.image.getContext('2d')
     if (!ctx) return null
     for (const key of lettering(config).reverse()) {
@@ -554,8 +565,8 @@ function Garment({ family, config, onPlacement, onBounds, selection, onSelect, o
     return lowerBody(family)?side:printRegion(side,e.uv.x,e.uv.y)
   }
   function startDrag(event) {
+    if (!event.isPrimary || event.button !== 0 || drag.current) return
     down.current=[event.clientX,event.clientY]
-    if (event.button !== 0 || drag.current) return
     event.stopPropagation()
     const side = panelName(event.object)
     const target = hit(side, event.uv)
@@ -565,7 +576,7 @@ function Garment({ family, config, onPlacement, onBounds, selection, onSelect, o
     if (controls) controls.enabled = false
     gl.domElement.style.cursor = 'grabbing'
     drag.current = {
-      ...target, side, pointer: event.pointerId,
+      ...target, side, pointer: event.pointerId, capture: event.target,
       offsetX: target.x - event.uv.x, offsetY: target.y - event.uv.y,
     }
   }
@@ -594,21 +605,34 @@ function Garment({ family, config, onPlacement, onBounds, selection, onSelect, o
     onPlacement(active.key, point, false)
   }
 
-  function finishDrag(event, cancelled = false) {
+  const releaseDrag = useCallback((pointer, commit) => {
     const active = drag.current
-    if (!active || active.pointer !== event.pointerId) return
-    event.stopPropagation()
+    if (!active || (pointer != null && active.pointer !== pointer)) return false
     drag.current = null
+    down.current = null
     if (controls) controls.enabled = true
     gl.domElement.style.cursor = ''
-    if (event.target.hasPointerCapture(event.pointerId)) event.target.releasePointerCapture(event.pointerId)
-    onPlacement(active.key, cancelled ? null : active.point, true)
-  }
-
-  useEffect(() => () => {
-    if (drag.current && controls) controls.enabled = true
-    gl.domElement.style.cursor = ''
+    if (active.capture.hasPointerCapture(active.pointer)) active.capture.releasePointerCapture(active.pointer)
+    placement.current?.(active.key, commit ? active.point : null, true)
+    return true
   }, [controls, gl])
+
+  useEffect(() => {
+    // Fiber clears its captures for these events without dispatching them to meshes.
+    const cancel = event => releaseDrag(event.pointerId, false)
+    const blur = () => releaseDrag(null, false)
+    window.addEventListener('pointercancel', cancel, true)
+    window.addEventListener('lostpointercapture', cancel, true)
+    window.addEventListener('pointerup', cancel)
+    window.addEventListener('blur', blur)
+    return () => {
+      window.removeEventListener('pointercancel', cancel, true)
+      window.removeEventListener('lostpointercapture', cancel, true)
+      window.removeEventListener('pointerup', cancel)
+      window.removeEventListener('blur', blur)
+      blur()
+    }
+  }, [releaseDrag, model, placementMode])
   useEffect(() => {
     // Compare small print descriptors, never stringify an uploaded image per panel.
     const { logos, zones, textPositions, typeStyles, textOrder, frontTile, backTile, front, back, frontInk, backInk, ...shared } = config
@@ -646,8 +670,8 @@ function Garment({ family, config, onPlacement, onBounds, selection, onSelect, o
   )
   const events = onPlacement ? {
     onClick:e=>{e.stopPropagation();if(down.current&&e.delta<5)onSelect?.(area(e));down.current=null},
-    onPointerDown: startDrag, onPointerMove: moveDrag, onPointerUp: finishDrag,
-    onPointerCancel: event => finishDrag(event, true),
+    onPointerDown: startDrag, onPointerMove: moveDrag,
+    onPointerUp: event => { if (releaseDrag(event.pointerId, true)) event.stopPropagation() },
     onPointerOut: () => { if(hot.current)mark(null); if (!drag.current) gl.domElement.style.cursor = '' },
   } : {}
   return <primitive object={model.obj} dispose={null} {...events} />
@@ -659,7 +683,7 @@ const views = {
   Right: [3.65, 0.12, 0],
   Reset: [0.35, 0.38, 3.65],
 }
-function Camera({ view, interactive, bounds }) {
+function Camera({ view, interactive, bounds, compact }) {
   const { camera, invalidate, size, gl } = useThree()
   const [reserved, setReserved] = useState(0)
   // Reserve the exact height of the existing overlay, including a wrapped button row.
@@ -720,44 +744,95 @@ function Camera({ view, interactive, bounds }) {
     camera.lookAt(0,0,0)
     if(t<1)invalidate();else motion.current=null
   })
-  return interactive && <OrbitControls makeDefault onStart={()=>{motion.current=null}} enablePan={false} minDistance={1.7} maxDistance={maxDistance}/>
+  return interactive && <OrbitControls makeDefault enableDamping={!compact} onStart={()=>{motion.current=null}} enablePan={false} minDistance={1.7} maxDistance={maxDistance}/>
 }
+class PreviewBoundary extends Component {
+  state = { failed: false, model: null }
+  static getDerivedStateFromProps({ model }, state) {
+    return state.model === model ? null : { failed: false, model }
+  }
+  static getDerivedStateFromError() { return { failed: true } }
+  render() { return this.state.failed ? this.props.fallback : this.props.children }
+}
+
+function PreviewFallback({ product, view, message, retry }) {
+  const back = view.name === 'Back'
+  return <div className="kf-preview-fallback">
+    <img src={productArt(product, back)} alt={product.name + (back ? ' back' : ' front') + ' catalogue image'}/>
+    <div role="status">{message} Showing the catalogue image.</div>
+    <button type="button" onClick={retry}>Retry 3D preview</button>
+  </div>
+}
+
 export function GarmentViewport({
-  product,
-  config,
-  view,
-  interactive = true,
-  canvasRef,
-  onPlacement, selection, onSelect, onAreas,
+  product, config, view, interactive = true, canvasRef, onPlacement, placementMode, selection, onSelect, onAreas,
 }) {
-  const garmentKey = [config.family || product.family, config.neck, config.cut].join('/')
+  const family = config.family || product.family
+  const modelId = garmentModel(family, config)
+  const [attempt, setAttempt] = useState(0)
+  const key = modelId + '/' + attempt
   const [loaded, setLoaded] = useState(null)
-  const onBounds = useCallback(bounds => setLoaded({ key: garmentKey, bounds }), [garmentKey])
+  const [timedOut, setTimedOut] = useState(null)
+  const [lost, setLost] = useState(false)
+  const element = useRef(null)
+  const [compact, setCompact] = useState(() =>
+    window.matchMedia('(pointer: coarse)').matches || (navigator.deviceMemory ?? 8) <= 4)
+  const onBounds = useCallback(bounds => setLoaded({ key, bounds }), [key])
+  const ready = loaded?.key === key
+  useEffect(() => {
+    if (ready || lost) return
+    const timer = setTimeout(() => setTimedOut(key), 25000)
+    return () => clearTimeout(timer)
+  }, [ready, key, lost])
+  useEffect(() => {
+    const wrapper = element.current
+    const contextLost = event => {
+      event.preventDefault()
+      setLost(true)
+      if (canvasRef) canvasRef.current = null
+    }
+    wrapper.addEventListener('webglcontextlost', contextLost, true)
+    return () => {
+      wrapper.removeEventListener('webglcontextlost', contextLost, true)
+      if (canvasRef) canvasRef.current = null
+    }
+  }, [canvasRef])
+  const retry = () => {
+    if (canvasRef) canvasRef.current = null
+    useGLTF.clear(modelURL(modelId))
+    setLost(false)
+    setCompact(true)
+    setAttempt(n => n + 1)
+  }
+  const fallback = message => <PreviewFallback {...{product, view, message, retry}}/>
   return (
-    <div className={interactive ? "kf-viewport-canvas" : "kf-static-canvas"}>
-      <Canvas
-        flat
-        dpr={[1, 2]}
-        frameloop="demand"
-        camera={{ position: [0.35, 0.38, 3.65], fov: 39 }}
-        gl={{ antialias: true, preserveDrawingBuffer: true }}
-        onCreated={({ gl }) => {
-          if (canvasRef) canvasRef.current = gl.domElement
-        }}
-        fallback={
-          <p className="webgl-message">Enable WebGL to use the 3D preview.</p>
-        }
-      >
-        <hemisphereLight args={['#ffffff','#c6c6c6',1.99]}/>
-        <directionalLight intensity={1.84} position={[-4, 4, 4]} />
-        <directionalLight intensity={2.08} position={[3, 3, -4]} />
-        <directionalLight intensity={.49} position={[3, 1, 4]} />
-        <Suspense fallback={null}>
-          <Garment {...{selection,onSelect,onAreas}} onBounds={onBounds} family={config.family||product.family} config={config} onPlacement={interactive ? onPlacement : undefined} />
-        </Suspense>
-        <Camera bounds={loaded?.bounds} view={view} interactive={interactive} />
-      </Canvas>
-      {interactive && loaded?.key !== garmentKey && <JerseyLoading />}
+    <div ref={element} className={interactive ? "kf-viewport-canvas" : "kf-static-canvas"}>
+      {lost || timedOut === key
+        ? fallback(lost ? 'The graphics context was interrupted.' : 'The 3D preview took too long to load.')
+        : <PreviewBoundary key={attempt} model={modelId} fallback={fallback('3D could not start. Check WebGL compatibility or your connection.')}>
+          <Canvas
+            flat
+            dpr={compact ? [1, 1.25] : [1, 2]}
+            frameloop="demand"
+            camera={{ position: [0.35, 0.38, 3.65], fov: 39 }}
+            gl={{ antialias: !compact, preserveDrawingBuffer: Boolean(canvasRef) || !interactive }}
+            onCreated={({ gl }) => {
+              if (canvasRef) canvasRef.current = gl.domElement
+            }}
+            fallback={fallback('This browser or device could not start WebGL.')}
+          >
+            <hemisphereLight args={['#ffffff','#c6c6c6',1.99]}/>
+            <directionalLight intensity={1.84} position={[-4, 4, 4]} />
+            <directionalLight intensity={2.08} position={[3, 3, -4]} />
+            <directionalLight intensity={.49} position={[3, 1, 4]} />
+            <Suspense fallback={null}>
+              <Garment key={modelId} {...{family, modelId, config, compact, selection, onSelect, onAreas, placementMode}}
+                onBounds={onBounds} onPlacement={interactive ? onPlacement : undefined} />
+            </Suspense>
+            <Camera bounds={ready ? loaded.bounds : null} {...{view, interactive, compact}} />
+          </Canvas>
+          {interactive && !ready && <JerseyLoading />}
+        </PreviewBoundary>}
     </div>
   )
 }

@@ -16,7 +16,8 @@ from playwright.sync_api import sync_playwright
 ROOT = Path(__file__).resolve().parent.parent
 OUT = ROOT / "evidence" / "release"
 OUT.mkdir(parents=True, exist_ok=True)
-URL = "http://127.0.0.1:8765"
+PORT = int(os.getenv("KITFORGE_QA_PORT", "8765"))
+URL = f"http://127.0.0.1:{PORT}"
 
 
 def make_synthetic_jersey_png(path):
@@ -85,6 +86,7 @@ for key in list(be_env):
         be_env.pop(key)
 target=ROOT/".release-check"/"backend"
 target.mkdir(parents=True, exist_ok=True)
+be_env["QA_PORT"] = str(PORT)
 be_env["QA_DIST"] = str(ROOT / "dist")
 assert (ROOT / "dist" / "index.html").is_file(), "Build the current production assets before browser QA"
 for file in (ROOT/"backend").glob("*.py"):
@@ -92,18 +94,27 @@ for file in (ROOT/"backend").glob("*.py"):
 be = subprocess.Popen(
     [str(ROOT / ".venv" / "Scripts" / "python.exe"), "-c",
      'import os, pathlib, serve, uvicorn; serve.dist = pathlib.Path(os.environ["QA_DIST"]); '
-     'uvicorn.run(serve.app, host="127.0.0.1", port=8765, log_level="warning")'],
+     'uvicorn.run(serve.app, host="127.0.0.1", port=int(os.environ["QA_PORT"]), log_level="warning")'],
     cwd=str(target),
     env=be_env,
 )
 errors = []
 try:
-    wait_http("http://127.0.0.1:8765/api/health")
+    wait_http(URL + "/api/health")
     wait_http(URL + "/")
     print("Servers up", flush=True)
 
     with sync_playwright() as pw:
+        if os.getenv("CHECK_BROWSER_MATRIX"):
+            from stability_checks import run_browser_matrix
+            run_browser_matrix(pw, URL)
+            sys.exit(0)
         browser = pw.chromium.launch(args=["--enable-unsafe-swiftshader"])
+        if os.getenv("CHECK_PHONE_RELEASE"):
+            from stability_checks import run_phone_and_fallback
+            run_phone_and_fallback(browser, URL)
+            browser.close()
+            sys.exit(0)
         ctx = browser.new_context(viewport={"width": 1440, "height": 900})
         page = ctx.new_page()
         page.set_default_timeout(24000)
@@ -123,6 +134,12 @@ try:
             assert page.locator(".kf-kit-art img").first.get_attribute("src").endswith("-back.webp")
             page.locator(".kf-sample-list").get_by_role("button", name="Relay", exact=True).click()
             assert page.get_by_role("link", name="Open this design in Studio").get_attribute("href").endswith("?look=relay")
+        if os.getenv("CHECK_STABILITY_RELEASE"):
+            from stability_checks import run_stability
+            run_stability(pw, browser, page, URL, tmpdir.name, OUT)
+            assert not errors, errors[:8]
+            sys.exit(0)
+
         if os.getenv("CHECK_POLISH_RELEASE"):
             page.locator(".kf-discovery").wait_for()
             page.wait_for_function('document.querySelector(".brand-hero video").currentTime > 0')

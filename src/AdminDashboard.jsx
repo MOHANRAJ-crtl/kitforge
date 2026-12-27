@@ -393,13 +393,12 @@ export default function AdminDashboard({ data, error, loading, session, reload, 
             <p className="kfa-empty" style={{ marginBottom: 12 }}>Only non-PII reconstruction metrics are logged. Customer photographs are processed locally and never stored on the server.</p>
             {!data.photoRequests?.length ? <p className="kfa-empty">No Photo-to-Jersey analyses logged yet.</p> : (
               <table className="kfa-table">
-                <thead><tr><th>Product</th><th>Pattern</th><th>Confidence</th><th>Back photo</th><th>Palette</th></tr></thead>
+                <thead><tr><th>Product</th><th>Pattern</th><th>Back photo</th><th>Palette</th></tr></thead>
                 <tbody>
                   {data.photoRequests.map(r => (
                     <tr key={r.id}>
                       <td>{r.product}</td>
                       <td>{r.detectedPattern}</td>
-                      <td>{Math.round(r.confidence * 100)}%</td>
                       <td>{r.hasBackPhoto ? 'Yes' : 'No'}</td>
                       <td><div className="kfa-swatches">{r.palette?.map((c, i) => <span key={i} style={{ background: c }} />)}</div></td>
                     </tr>

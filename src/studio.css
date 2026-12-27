@@ -159,8 +159,7 @@
 .p2j-consent input{width:20px!important;height:20px!important;min-height:20px!important;margin-top:2px;flex:none}
 .p2j-prepare{display:grid;grid-template-columns:minmax(0,1.3fr) minmax(280px,.8fr);gap:24px;padding:24px;max-width:1180px;width:100%;margin:0 auto;align-items:start}
 .p2j-prepare-preview{position:relative;background:#1b1f1e;border-radius:14px;overflow:hidden;display:flex;align-items:center;justify-content:center;min-height:360px}
-.p2j-prepare-preview img{max-width:100%;max-height:62vh;object-fit:contain;transition:transform .2s}
-.p2j-crop-box{position:absolute;border:2px dashed #c6ff00;box-shadow:0 0 0 9999px rgba(0,0,0,.35);pointer-events:none}
+.p2j-prepare-preview>svg{display:block;width:100%;height:clamp(230px,52vh,560px)}
 .p2j-prepare-controls{background:white;border:1px solid #d4d8d7;border-radius:14px;padding:20px;display:grid;gap:14px}
 .p2j-row-btns{display:flex;flex-wrap:wrap;gap:8px}
 .p2j-review{display:flex;flex-direction:column;gap:14px;padding:18px 22px 24px;max-width:1380px;width:100%;margin:0 auto;flex:1}
@@ -227,3 +226,10 @@
 .kfdesk aside .color-row input{width:44px;min-height:44px;padding:3px;background:#fff;border:1px solid #bcc6bf;border-radius:5px}
 .kfdesk aside .color-row output{font:12px ui-monospace,monospace}
 @media(min-width:901px){.kfdesk nav button{height:clamp(54px,8vh,68px);border-radius:9px}.kfdesk aside :is(.stack,.kfstack,form){gap:10px}}
+.kf-viewport-canvas canvas { touch-action: none; }
+.kf-preview-fallback { height: 100%; padding: 12px 16px 48px; display: grid; grid-template-rows: minmax(0, 1fr) auto auto; justify-items: center; gap: 6px; text-align: center; color: #171b19; }
+.kf-preview-fallback img { width: 100%; height: 100%; object-fit: contain; }
+.kf-preview-fallback button { background: white; border: 1px solid #a3aba4; border-radius: 6px; padding: 6px 10px; }
+.p2j-construction { display: flex; flex-wrap: wrap; gap: 8px; min-width: 0; }
+.p2j-construction label { display: grid; gap: 4px; }
+.p2j-construction select { min-height: 40px; border: 1px solid #c2c5c5; border-radius: 8px; padding: 4px 8px; background: white; color: #111; }

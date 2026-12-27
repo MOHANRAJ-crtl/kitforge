@@ -940,7 +940,7 @@ def remove_poll(key: str, authorization: str | None = Header(default=None)):
 # â”€â”€â”€ Photo-to-Jersey Audit Log (Metadata only, never stores customer photos) â”€
 class PhotoRequestLog(BaseModel):
     product: str = Field(max_length=80)
-    confidence: float = Field(ge=0, le=1)
+    confidence: float | None = Field(default=None, ge=0, le=1)
     detectedPattern: str = Field(max_length=80)
     hasBackPhoto: bool = False
     palette: list[str] = Field(default_factory=list, max_length=6)

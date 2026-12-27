@@ -20,10 +20,6 @@ function colorDist(a, b) {
   return Math.sqrt(dr * dr * 0.299 + dg * dg * 0.587 + db * db * 0.114)
 }
 
-function luminance(r, g, b) {
-  return r * 0.299 + g * 0.587 + b * 0.114
-}
-
 function seededRandom(seed = 42) {
   let s = seed >>> 0
   return () => {
@@ -61,7 +57,7 @@ export async function sanitizeImageFile(file) {
     ctx.drawImage(img, 0, 0, canvas.width, canvas.height)
     // Re-encoding strips EXIF/GPS metadata automatically.
     return {
-      dataUrl: canvas.toDataURL('image/jpeg', 0.9),
+      dataUrl: canvas.toDataURL(file.type === 'image/jpeg' ? 'image/jpeg' : 'image/png', 0.9),
       width: canvas.width,
       height: canvas.height,
     }
@@ -87,11 +83,12 @@ export async function renderPreparedCanvas(dataUrl, { crop, rotate = 0, flipX = 
   const sh = img.naturalHeight * ch
 
   const swap = Math.abs(rotate % 180) === 90
-  const targetW = ANALYSIS_SIZE
-  const targetH = Math.round(ANALYSIS_SIZE * (swap ? sw / sh : sh / sw))
+  const width = swap ? sh : sw
+  const height = swap ? sw : sh
+  const scale = ANALYSIS_SIZE / Math.max(width, height)
   const canvas = document.createElement('canvas')
-  canvas.width = targetW
-  canvas.height = Math.max(96, Math.min(280, targetH))
+  canvas.width = Math.max(1, Math.round(width * scale))
+  canvas.height = Math.max(1, Math.round(height * scale))
   const ctx = canvas.getContext('2d', { willReadFrequently: true })
   ctx.save()
   ctx.translate(canvas.width / 2, canvas.height / 2)
@@ -206,11 +203,12 @@ function segmentGarment(imgData) {
     for (let x = 0; x < w; x++) {
       if (x < pad || x >= w - pad || y < pad || y >= h - pad) {
         const idx = (y * w + x) * 4
-        ring.push([data[idx], data[idx + 1], data[idx + 2]])
+        if (data[idx + 3] > 200) ring.push([data[idx], data[idx + 1], data[idx + 2]])
       }
     }
   }
-  const bgClusters = kMeansColors(ring, 3)
+  const transparentBorder = ring.length < (w * h - (w - 2 * pad) * (h - 2 * pad)) / 2
+  const bgClusters = transparentBorder ? [] : kMeansColors(ring, 3)
   const mask = new Uint8Array(w * h)
   const threshold = 20
   let minX = w
@@ -225,7 +223,7 @@ function segmentGarment(imgData) {
       const rgb = [data[idx], data[idx + 1], data[idx + 2]]
       const minBgDist = Math.min(...bgClusters.map((c) => colorDist(rgb, c.rgb)))
       const isEdgeCenter = x > w * 0.12 && x < w * 0.88 && y > h * 0.08 && y < h * 0.92
-      if (minBgDist > threshold || (isEdgeCenter && minBgDist > 14)) {
+      if (data[idx + 3] > 200 && (minBgDist > threshold || (isEdgeCenter && minBgDist > 14))) {
         mask[y * w + x] = 1
         fgCount++
       }
@@ -240,14 +238,13 @@ function segmentGarment(imgData) {
     const my = Math.floor(h * 0.08)
     for (let y = my; y < h - my; y++) {
       for (let x = mx; x < w - mx; x++) {
-        mask[y * w + x] = 1
+        mask[y * w + x] = Number(data[(y * w + x) * 4 + 3] > 200)
       }
     }
     return {
       mask,
       bbox: { x: mx, y: my, w: w - mx * 2, h: h - my * 2 },
       bgClusters,
-      bgConfidence: coverage < 0.12 ? 0.35 : 0.45,
       usedFallbackCrop: true,
     }
   }
@@ -301,7 +298,6 @@ function segmentGarment(imgData) {
     mask: clean,
     bbox: { x: minX, y: minY, w: Math.max(1, maxX - minX + 1), h: Math.max(1, maxY - minY + 1) },
     bgClusters,
-    bgConfidence: clamp(0.55 + Math.min(0.4, (bestPixels.length / (w * h)) * 0.65), 0.35, 0.92),
     usedFallbackCrop: false,
   }
 }
@@ -324,144 +320,90 @@ function sampleRegion(imgData, mask, bbox, rx, ry, rw, rh) {
   return pixels
 }
 
-// Compute Sobel orientation energy & projection variances inside torso to classify pattern
-function analyzePatternAndGradient(imgData, mask, bbox, palette) {
-  const { width: w, data } = imgData
-  const x0 = Math.floor(bbox.x + bbox.w * 0.24)
-  const x1 = Math.floor(bbox.x + bbox.w * 0.76)
-  const y0 = Math.floor(bbox.y + bbox.h * 0.2)
-  const y1 = Math.floor(bbox.y + bbox.h * 0.85)
-  const rw = Math.max(8, x1 - x0)
-  const rh = Math.max(8, y1 - y0)
-
-  const colSum = new Float32Array(rw)
-  const colCnt = new Float32Array(rw)
-  const rowSum = new Float32Array(rh)
-  const rowCnt = new Float32Array(rh)
-  const rowR = new Float32Array(rh)
-  const rowG = new Float32Array(rh)
-  const rowB = new Float32Array(rh)
-
-  let gxEnergy = 0
-  let gyEnergy = 0
-  let diagPEnergy = 0
-  let diagNEnergy = 0
-  let samples = 0
-
-  const lumAt = (x, y) => {
-    const idx = (y * w + x) * 4
-    return luminance(data[idx], data[idx + 1], data[idx + 2])
+// Compare RGB profiles and edge directions inside the torso, away from the silhouette.
+export function classifyTorso({ width, data }, mask, bbox) {
+  const x0 = Math.floor(bbox.x + bbox.w * .24)
+  const x1 = Math.floor(bbox.x + bbox.w * .76)
+  const y0 = Math.floor(bbox.y + bbox.h * .2)
+  const y1 = Math.floor(bbox.y + bbox.h * .85)
+  const bins = length => Array.from({ length }, () => [0, 0, 0, 0])
+  const columns = bins(x1 - x0)
+  const rows = bins(y1 - y0)
+  const add = (bin, i) => {
+    for (let c = 0; c < 3; c++) bin[c] += data[i + c]
+    bin[3]++
   }
-
+  let xx = 0, yy = 0, xy = 0, strong = 0, samples = 0
   for (let y = y0 + 1; y < y1 - 1; y++) {
     for (let x = x0 + 1; x < x1 - 1; x++) {
-      if (!mask[y * w + x]) continue
-      const idx = (y * w + x) * 4
-      const l = lumAt(x, y)
-      colSum[x - x0] += l
-      colCnt[x - x0]++
-      rowSum[y - y0] += l
-      rowR[y - y0] += data[idx]
-      rowG[y - y0] += data[idx + 1]
-      rowB[y - y0] += data[idx + 2]
-      rowCnt[y - y0]++
-
-      const gx = lumAt(x + 1, y) - lumAt(x - 1, y)
-      const gy = lumAt(x, y + 1) - lumAt(x, y - 1)
-      const dp = lumAt(x + 1, y + 1) - lumAt(x - 1, y - 1)
-      const dn = lumAt(x + 1, y - 1) - lumAt(x - 1, y + 1)
-      gxEnergy += Math.abs(gx)
-      gyEnergy += Math.abs(gy)
-      diagPEnergy += Math.abs(dp)
-      diagNEnergy += Math.abs(dn)
+      const p = y * width + x
+      if (![p, p-1, p+1, p-width, p+width].every(index => mask[index])) continue
+      add(columns[x - x0], p * 4)
+      add(rows[y - y0], p * 4)
+      let gx2 = 0, gy2 = 0, cross = 0
+      for (let c = 0; c < 3; c++) {
+        const i = p * 4 + c
+        const gx = data[i + 4] - data[i - 4]
+        const gy = data[i + width * 4] - data[i - width * 4]
+        gx2 += gx * gx
+        gy2 += gy * gy
+        cross += gx * gy
+      }
       samples++
+      if (gx2 + gy2 < 24 ** 2) continue
+      strong++
+      xx += gx2
+      yy += gy2
+      xy += cross
     }
   }
-
-  const variance = (sum, cnt) => {
-    const vals = []
-    for (let i = 0; i < sum.length; i++) if (cnt[i] > 2) vals.push(sum[i] / cnt[i])
-    if (vals.length < 4) return 0
-    const mean = vals.reduce((a, b) => a + b, 0) / vals.length
-    return vals.reduce((a, b) => a + (b - mean) ** 2, 0) / vals.length
+  const profile = bins => bins.filter(b => b[3] >= 3).map(([r,g,b,n]) => [r/n,g/n,b/n])
+  const profiles = [profile(columns), profile(rows)]
+  for (const [axis, values] of profiles.entries()) {
+    if (values.length < 12) continue
+    const start = medianRgb(values.slice(0, Math.ceil(values.length * .12)))
+    const end = medianRgb(values.slice(-Math.ceil(values.length * .12)))
+    const spread = colorDist(start, end)
+    if (spread < 32) continue
+    const distances = values.map(value => Math.min(colorDist(value, start), colorDist(value, end)))
+    const transitions = values.reduce((count, value, i) => count + Number(i > 0 &&
+      (colorDist(value, start) < colorDist(value, end)) !==
+      (colorDist(values[i - 1], start) < colorDist(values[i - 1], end))), 0)
+    if (transitions === 1 && distances.filter(d => d < spread * .18).length > values.length * .86) {
+      const boundary = values.findIndex(value => colorDist(value, end) < colorDist(value, start))
+      const [origin, span] = axis ? [.2, .65] : [.24, .52]
+      return { pattern: 'Half split', primary: rgbToHex(...start), secondary: rgbToHex(...end),
+        offsetX: axis ? 0 : origin + span * boundary / values.length - .5,
+        offsetY: axis ? origin + span * boundary / values.length - .5 : 0, angle: axis ? 90 : 0 }
+    }
+    const residual = values.reduce((sum, value, i) => {
+      const t = clamp((i / (values.length - 1) - .055) / .89)
+      return sum + colorDist(value, start.map((n,c) => n + (end[c]-n)*t))
+    }, 0) / values.length
+    if (strong / samples < .025 && residual < spread * .14) {
+      return { pattern: 'Gradient', primary: rgbToHex(...start), secondary: rgbToHex(...end),
+        gradient: { strength: 1, fade: rgbToHex(...end), direction: axis ? 90 : 0 } }
+    }
   }
+  if (!samples || strong / samples < .006) return { pattern: 'Solid' }
+  const coherence = Math.hypot(xx - yy, 2 * xy) / (xx + yy)
+  if (coherence < .64) return { pattern: 'Geometric' }
 
-  const vVar = variance(colSum, colCnt)
-  const hVar = variance(rowSum, rowCnt)
-  const avgEdge = samples ? (gxEnergy + gyEnergy) / (samples * 2) : 0
-  const maxContrast = palette.length >= 2 ? colorDist(palette[0].rgb, palette[1].rgb) : 0
+  // The principal RGB gradient is normal to the printed stripes.
+  const normal = Math.atan2(2 * xy, xx - yy) / 2
+  const angle = Math.atan2(Math.sin(normal) * bbox.h, Math.cos(normal) * bbox.w) * 180 / Math.PI
+  const axis = Math.abs(angle) < 17 ? 0 : Math.abs(angle) > 73 ? 1 : -1
+  if (axis === -1) return { pattern: 'Diagonal stripes', angle: angle + 38 }
 
-  // Linear gradient detection (top 20% vs bottom 20% median RGB)
-  const topSlice = []
-  const botSlice = []
-  for (let y = 0; y < Math.floor(rh * 0.22); y++) {
-    if (rowCnt[y] > 2) topSlice.push([rowR[y] / rowCnt[y], rowG[y] / rowCnt[y], rowB[y] / rowCnt[y]])
-  }
-  for (let y = Math.floor(rh * 0.78); y < rh; y++) {
-    if (rowCnt[y] > 2) botSlice.push([rowR[y] / rowCnt[y], rowG[y] / rowCnt[y], rowB[y] / rowCnt[y]])
-  }
-  const topCol = medianRgb(topSlice)
-  const botCol = medianRgb(botSlice)
-  const gradDelta = topCol && botCol ? colorDist(topCol, botCol) : 0
-
-  // Left vs right half mean luminance check for Half split
-  const leftAvg = colSum.slice(0, Math.floor(rw / 2)).reduce((a, b) => a + b, 0) / Math.max(1, colCnt.slice(0, Math.floor(rw / 2)).reduce((a, b) => a + b, 0))
-  const rightAvg = colSum.slice(Math.floor(rw / 2)).reduce((a, b) => a + b, 0) / Math.max(1, colCnt.slice(Math.floor(rw / 2)).reduce((a, b) => a + b, 0))
-  const splitDiff = Math.abs(leftAvg - rightAvg)
-
-  let pattern = 'Solid'
-  let confidence = 0.72
-  let gradient = null
-  const reasons = []
-
-  if (maxContrast < 22 && avgEdge < 7) {
-    pattern = 'Solid'
-    confidence = 0.85
-    reasons.push('Low torso colour variance')
-  } else if (gradDelta > 44 && avgEdge < 15 && vVar < hVar * 1.4) {
-    pattern = 'Gradient'
-    confidence = 0.76
-    gradient = { strength: clamp(gradDelta / 120, 0.35, 0.92), fade: rgbToHex(...botCol), direction: 90 }
-    reasons.push(`Vertical colour shift (${Math.round(gradDelta)} Δ)`)
-  } else if (splitDiff > 42 && vVar > hVar * 1.8) {
-    pattern = 'Half split'
-    confidence = 0.68
-    reasons.push('Strong left/right luminance split')
-  } else if (diagPEnergy > Math.max(gxEnergy, gyEnergy) * 0.95 || diagNEnergy > Math.max(gxEnergy, gyEnergy) * 0.95) {
-    pattern = avgEdge > 16 ? 'Football sash' : 'Diagonal stripes'
-    confidence = 0.66
-    reasons.push('Diagonal gradient energy dominates')
-  } else if (vVar > hVar * 1.65 && vVar > 220) {
-    pattern = gxEnergy > gyEnergy * 1.3 && avgEdge > 18 ? 'Pinstripes' : 'Vertical stripes'
-    confidence = 0.71
-    reasons.push('High column-to-column luminance variance')
-  } else if (hVar > vVar * 1.65 && hVar > 220) {
-    pattern = hVar > 700 ? 'Colour block' : 'Horizontal stripes'
-    confidence = 0.69
-    reasons.push('High row-to-row luminance variance')
-  } else if (avgEdge > 18) {
-    pattern = 'Geometric'
-    confidence = 0.48
-    reasons.push('Complex texture/edge density — review suggested pattern')
-  } else {
-    pattern = 'Minimal'
-    confidence = 0.56
-    reasons.push('Subtle secondary accents detected')
-  }
-
-  return {
-    pattern,
-    confidence,
-    gradient,
-    reasons,
-    metrics: {
-      vVar: Math.round(vVar),
-      hVar: Math.round(hVar),
-      avgEdge: Math.round(avgEdge * 10) / 10,
-      gradDelta: Math.round(gradDelta),
-      diagRatio: Math.round((Math.max(diagPEnergy, diagNEnergy) / Math.max(1, gxEnergy + gyEnergy)) * 100) / 100,
-    },
-  }
+  const values = profiles[axis]
+  const ends = values.slice(1).flatMap((value, index) =>
+    colorDist(value, values[index]) > 16 ? [index / values.length] : [])
+  // Two edges per stripe. Scale the existing repeated preset using the measured spacing.
+  const span = axis === 0 ? .52 : .65
+  const scale = ends.length >= 3
+    ? clamp((ends.at(-1) - ends[0]) * span * 2 / (ends.length - 1) / (87 / 512), .35, 2.5)
+    : 1
+  return { pattern: axis === 0 ? 'Vertical stripes' : 'Horizontal stripes', scale }
 }
 
 // Detect a high-contrast compact crest/logo region on the upper chest
@@ -518,7 +460,6 @@ function extractChestLogoCandidate(canvas, mask, bbox, primaryRgb) {
     y: best.placeY,
     size: 0.16,
     rotation: 0,
-    confidence: clamp(0.45 + best.density, 0.45, 0.72),
   }
 }
 
@@ -532,28 +473,29 @@ export async function analyzeJerseyPhoto(dataUrl, options = {}) {
   const collarPixels = sampleRegion(imgData, seg.mask, seg.bbox, 0.34, 0.02, 0.32, 0.12)
   const leftSleevePixels = sampleRegion(imgData, seg.mask, seg.bbox, 0.0, 0.16, 0.2, 0.28)
   const rightSleevePixels = sampleRegion(imgData, seg.mask, seg.bbox, 0.8, 0.16, 0.2, 0.28)
-  const hemPixels = sampleRegion(imgData, seg.mask, seg.bbox, 0.25, 0.88, 0.5, 0.1)
 
   const allFg = torsoPixels.length ? torsoPixels : sampleRegion(imgData, seg.mask, seg.bbox, 0.15, 0.1, 0.7, 0.8)
   const palette = kMeansColors(allFg, 5)
-  const primary = palette[0]?.hex || '#17365e'
-  const secondary = palette[1]?.hex || palette[0]?.hex || '#ffffff'
+  let primary = palette[0]?.hex || '#17365e'
+  let secondary = palette[1]?.hex || palette[0]?.hex || '#ffffff'
   const accent = palette[2]?.hex || secondary
 
+  const detected = classifyTorso(imgData, seg.mask, seg.bbox)
+  primary = detected.primary || primary
+  secondary = detected.secondary || secondary
   const collarRgb = medianRgb(collarPixels)
   const leftRgb = leftSleevePixels.length >= 20 ? medianRgb(leftSleevePixels) : null
   const rightRgb = rightSleevePixels.length >= 20 ? medianRgb(rightSleevePixels) : null
-  const hemRgb = hemPixels.length >= 20 ? medianRgb(hemPixels) : null
 
   const notBg = (rgb) => rgb && Math.min(...seg.bgClusters.map((c) => colorDist(rgb, c.rgb))) > 26
   const collarHex = notBg(collarRgb) ? rgbToHex(...collarRgb) : secondary
   // Historical UV keys reflect camera-left in front view.
   const camLeftSleeve = notBg(leftRgb) ? rgbToHex(...leftRgb) : primary
   const camRightSleeve = notBg(rightRgb) ? rgbToHex(...rightRgb) : primary
-  const cuffHex = notBg(hemRgb) ? rgbToHex(...hemRgb) : collarHex
+  const cuffHex = collarHex
 
-  const patternAnalysis = analyzePatternAndGradient(imgData, seg.mask, seg.bbox, palette)
-  const logoCandidate = options.side === 'back' ? null : extractChestLogoCandidate(canvas, seg.mask, seg.bbox, palette[0]?.rgb || [23, 54, 94])
+  const logoCandidate = options.side === 'back' || detected.pattern !== 'Solid' ? null
+    : extractChestLogoCandidate(canvas, seg.mask, seg.bbox, palette[0]?.rgb || [23, 54, 94])
 
   // Overlay preview with detected bounding box
   const overlay = document.createElement('canvas')
@@ -567,7 +509,7 @@ export async function analyzeJerseyPhoto(dataUrl, options = {}) {
 
   const warnings = []
   if (seg.usedFallbackCrop) warnings.push('Background contrast was low — verify crop tightly around the garment.')
-  if (patternAnalysis.confidence < 0.6) warnings.push('Pattern was complex — choose a closer preset manually if needed.')
+  if (detected.pattern === 'Geometric') warnings.push('Mixed graphic directions detected. Choose the closest editable preset.')
   if (logoCandidate) warnings.push(`Possible crest detected on ${logoCandidate.name.toLowerCase()} — confirm or remove before applying.`)
 
   return {
@@ -580,110 +522,40 @@ export async function analyzeJerseyPhoto(dataUrl, options = {}) {
     cuff: cuffHex,
     leftSleeve: camLeftSleeve,
     rightSleeve: camRightSleeve,
-    pattern: patternAnalysis.pattern,
-    gradient: patternAnalysis.gradient,
-    patternReasons: patternAnalysis.reasons,
-    metrics: patternAnalysis.metrics,
+    pattern: detected.pattern,
+    gradient: detected.gradient,
+    scale: detected.scale,
+    angle: detected.angle,
+    offsetX: detected.offsetX,
+    offsetY: detected.offsetY,
     logoCandidate,
-    confidence: Math.round(((seg.bgConfidence + patternAnalysis.confidence) / 2) * 100) / 100,
     warnings,
   }
 }
 
 export function buildConfigFromAnalysis(baseConfig, front, back, backMode = 'copy-front', includeLogo = false) {
+  const style = (photo, base = photo.primary, pattern = photo.pattern) => ({
+    base, pattern, ink: photo.secondary, accent: photo.accent, panel: photo.secondary,
+    fade: photo.gradient?.fade || photo.secondary || '#151b22',
+    enabled: pattern !== 'Solid' && pattern !== 'Gradient',
+    scale: photo.scale ?? 1, angle: photo.angle ?? 0, offsetX: photo.offsetX ?? 0, offsetY: photo.offsetY ?? 0,
+    flipX: false, flipY: false, opacity: 1,
+    gradient: pattern === 'Gradient' ? photo.gradient?.strength ?? 1 : 0,
+    direction: photo.gradient?.direction ?? 90,
+  })
+  const rear = back || (backMode === 'copy-front' ? front : { ...front, pattern: 'Solid' })
   const zones = {
     ...(baseConfig.zones || {}),
-    front: {
-      base: front.primary,
-      ink: front.secondary,
-      accent: front.accent,
-      panel: front.secondary,
-      fade: front.gradient?.fade || '#151b22',
-      pattern: front.pattern,
-      enabled: front.pattern !== 'Solid',
-      scale: 1,
-      angle: 0,
-      offsetX: 0,
-      offsetY: 0,
-      flipX: false,
-      flipY: false,
-      opacity: 1,
-      gradient: front.gradient?.strength || 0,
-      direction: front.gradient?.direction || 90,
-    },
-    'left sleeve': {
-      base: front.leftSleeve,
-      ink: front.secondary,
-      accent: front.accent,
-      panel: front.secondary,
-      fade: '#151b22',
-      pattern: 'Solid',
-      enabled: false,
-      scale: 1,
-      angle: 0,
-      offsetX: 0,
-      offsetY: 0,
-      flipX: false,
-      flipY: false,
-      opacity: 1,
-      gradient: 0,
-      direction: 90,
-    },
-    'right sleeve': {
-      base: front.rightSleeve,
-      ink: front.secondary,
-      accent: front.accent,
-      panel: front.secondary,
-      fade: '#151b22',
-      pattern: 'Solid',
-      enabled: false,
-      scale: 1,
-      angle: 0,
-      offsetX: 0,
-      offsetY: 0,
-      flipX: false,
-      flipY: false,
-      opacity: 1,
-      gradient: 0,
-      direction: 90,
-    },
-    collar: {
-      base: front.collar,
-      ink: front.accent,
-      accent: front.accent,
-      panel: front.secondary,
-      fade: '#151b22',
-      pattern: 'Solid',
-      enabled: false,
-      scale: 1,
-      angle: 0,
-      offsetX: 0,
-      offsetY: 0,
-      flipX: false,
-      flipY: false,
-      opacity: 1,
-      gradient: 0,
-      direction: 90,
-    },
+    front: style(front),
+    back: style(rear),
+    'left sleeve': style(front, front.leftSleeve, 'Solid'),
+    'right sleeve': style(front, front.rightSleeve, 'Solid'),
+    collar: style(front, front.collar, 'Solid'),
+    cuff: style(front, front.cuff, 'Solid'),
   }
-
-  if (back) {
-    zones.back = {
-      ...zones.front,
-      base: back.primary,
-      ink: back.secondary,
-      accent: back.accent,
-      panel: back.secondary,
-      fade: back.gradient?.fade || '#151b22',
-      pattern: back.pattern,
-      enabled: back.pattern !== 'Solid',
-      gradient: back.gradient?.strength || 0,
-      direction: back.gradient?.direction || 90,
-    }
-  } else if (backMode === 'copy-front') {
-    zones.back = { ...zones.front }
-  } else {
-    zones.back = { ...zones.front, pattern: 'Solid', enabled: false, gradient: 0 }
+  const links = { ...baseConfig.links }
+  for (const key of Object.keys(zones)) {
+    if (['front', 'back', 'left sleeve', 'right sleeve'].includes(key)) delete links[key]
   }
 
   const logos = [...(baseConfig.logos || [])]
@@ -711,18 +583,18 @@ export function buildConfigFromAnalysis(baseConfig, front, back, backMode = 'cop
     frontInk: front.secondary,
     backInk: back ? back.secondary : front.secondary,
     front: front.pattern,
-    back: back ? back.pattern : backMode === 'copy-front' ? front.pattern : 'Solid',
+    back: rear.pattern,
     frontTile: '',
     backTile: '',
     gradientStrength: front.gradient?.strength || 0,
     gradientColor: front.gradient?.fade || '#151b22',
     zones,
+    links,
     logos,
     meta: {
       ...(baseConfig.meta || {}),
       source: 'photo-to-jersey',
       backMode: back ? 'photo' : backMode,
-      confidence: String(front.confidence),
     },
   }
 }

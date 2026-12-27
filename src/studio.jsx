@@ -10,7 +10,7 @@ import { lettering, cameraForPanel, printablePanels, textFields, textPlacement }
 import {Placement} from './placement'
 import {looks,lookSettings,lowerBody} from './looks'
 import { Colours, Construction } from './visualTools'
-import { Component, useEffect, useReducer, useRef, useState } from 'react'
+import { useEffect, useReducer, useRef, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import {
   ArrowLeft, ArrowDownToLine,
@@ -224,22 +224,6 @@ function Roster({
     </div>
   )
 }
-class ViewerBoundary extends Component {
-  state = { failed: false }
-  static getDerivedStateFromError() {
-    return { failed: true }
-  }
-  render() {
-    return this.state.failed ? (
-      <p className="webgl-message">
-        The 3D model could not load. Check WebGL support, then reload the page.
-      </p>
-    ) : (
-      this.props.children
-    )
-  }
-}
-
 export default function Studio({
   product,
   session,
@@ -346,7 +330,7 @@ export default function Studio({
       return
     }
     setHover(null)
-    if (typeof key === 'string') {
+    if (patch && typeof key === 'string') {
       setActiveText(key)
       setTab('Text')
     }
@@ -548,7 +532,7 @@ export default function Studio({
       previewTemplate(null);setStep(false);setHover(null);setTab(name);setMessage('')
     }}><Icon size={26}/>{t(name)}</button>)}</nav>
     <div className="viewport">
-      <ViewerBoundary><GarmentViewport product={product} config={template&&!step&&tab==='Designs'?{...d,...lookSettings(template)}:hover?{...d,...hover}:tab==='Team'&&!step&&players[row]?{...d,name:players[row].name,number:players[row].number}:d} view={view} canvasRef={canvas} onPlacement={step||template?undefined:movePlacement} selection={editing?side:null} onSelect={k=>{previewTemplate(null);pick(k)}} onAreas={setAreas}/></ViewerBoundary>
+      <GarmentViewport product={product} config={template&&!step&&tab==='Designs'?{...d,...lookSettings(template)}:hover?{...d,...hover}:tab==='Team'&&!step&&players[row]?{...d,name:players[row].name,number:players[row].number}:d} view={view} canvasRef={canvas} placementMode={tab} onPlacement={step||template?undefined:movePlacement} selection={editing?side:null} onSelect={k=>{previewTemplate(null);pick(k)}} onAreas={setAreas}/>
       <Link className="kfproduct" to={'/product/'+product.id}>{product.name}<small>{product.sport}</small></Link>
       <button className="kfmax" aria-label="Fullscreen" onClick={e=>{const el=e.currentTarget.parentElement;if(document.fullscreenElement)document.exitFullscreen();else el.requestFullscreen?.().catch(()=>setMessage('Fullscreen is unavailable.'))}}><Maximize2/></button>
       <div className="camera">{[['Front'],['Back'],['Left',ArrowLeft],['Right',ArrowRight],['Reset',RotateCcw],['Zoom out',Minus],['Zoom in',Plus]].map(([name,Icon])=><button aria-label={t(name)} key={name} aria-pressed={view.name===(name==='Left'?'Right':name==='Right'?'Left':name)} onClick={()=>setView({name:name==='Left'?'Right':name==='Right'?'Left':name})}>{['Left','Right'].includes(name)?(name==='Left'?<ArrowLeft size={17}/>:<ArrowRight size={17}/>):Icon?<Icon size={20}/>:t(name)}</button>)}</div>
@@ -784,7 +768,7 @@ export default function Studio({
 
       </>}
     </aside>
-    {showPhoto&&<PhotoToJersey product={product} currentConfig={d} session={session} onClose={()=>setShowPhoto(false)} onApply={next=>{set(next);setShowPhoto(false);setTab('Colours');setMessage('Reconstructed design applied. Use Undo to revert.')}}/>}
+    {showPhoto&&<PhotoToJersey product={product} currentConfig={d} session={session} onClose={()=>setShowPhoto(false)} onApply={next=>{set(next);setShowPhoto(false);setTab('Colours');setMessage('Photo approximation applied. Use Undo to revert.')}}/>}
     {showSuggest&&<DesignSuggestions product={product} currentConfig={d} onClose={()=>setShowSuggest(false)} onApply={next=>{set(next);setShowSuggest(false);setTab('Colours');setMessage('Suggested design applied. Use Undo to revert.')}}/>}
     {message&&<button role="status" className={message.startsWith('Saved ') ? "kfnotice kfnotice-saved" : "kfnotice"} onClick={()=>setMessage('')}>{message} &times;</button>}
   </main>
