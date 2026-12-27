@@ -2,9 +2,9 @@
 
 ## MongoDB release checkpoint
 
-The SQLite-tested candidate is 723a729c94454a35d8ae3f34f28df029aeb7979b. Keep main and Render on V1.2.3 until data retention is resolved. The existing archives below contain source only. Based on the operator's configuration the current free service uses ephemeral SQLite. No production backup or migration has been verified. A restart can destroy that database. Require a verified migration or explicit acceptance of fresh storage before any production change.
+The owner confirmed password rotation and approved fresh Atlas storage if SQLite could not be recovered. No recoverable production export was available. The source archives below contain no production database. Atlas kitforge had zero collections at preflight. Existing SQLite accounts and orders will not transfer.
 
-The isolated local MongoDB 8.3.11 run passed backend restart, ownership, indexes, five browser contexts, Studio, 350 requests at 5/10/20 users and two-tab checkout. Atlas M0 verification is still required. Both QA harnesses ignore production storage variables. Only KITFORGE_QA_MONGO_URI selects MongoDB QA, with a random kitforge_qa_ database for each process. Use the project virtual environment for test_backend.py and the normal Playwright Python for qa_e2e.py with CHECK_MULTIUSER=1. Local ignored .release-check/mongo124.py runs both and verifies the indexes. Never print connection data. Confirm the exposed password has been rotated before connecting to Atlas.
+Actual Atlas M0 checks passed on isolated databases after shortening QA database names to 36 bytes and switching MongoDB voting to an atomic per-voter update. All 350 requests passed at 5/10/20 users. Five browser contexts, Studio recovery, duplicate checkout, authentication, ownership, inventory, polls, fulfillment, indexes and persistence through API restart passed. The QA runner .release-check/mongo124.py uses KITFORGE_QA_MONGO_URI in memory, creates random kitforge_qa_ namespaces and removes their synthetic collections. Never print secrets. Production cutover is pending dashboard confirmation.
 
 For release, disable Render Auto-Deploy before integrating. Set MONGO_URI to the rotated Atlas driver URI and MONGO_DB to kitforge using Save only. Preserve JWT_SECRET and ADMIN_EMAIL/ADMIN_PASSWORD. Keep payments disabled. Fast-forward main after release gates, deploy the verified commit manually, check /api/health for storage mongodb, mode demo and the correct revision. Verify an authorized synthetic record survives restart before restoring the prior deploy policy. For rollback, use the prior code with the same Atlas settings. Do not restore an old environment snapshot without MONGO_URI or point at an empty database. The older code lacks the new missing-URI guard.
 
@@ -14,7 +14,7 @@ The browser validates restored bearer sessions with GET /api/session. A protecte
 
 Build with npm.cmd run build. Run node phase03-studio/panels.test.mjs, node phase03-studio/verify-logic.mjs, python phase03-studio/test_backend.py, python tools/smoke_api.py and python phase03-studio/qa_e2e.py. Set CHECK_MULTIUSER=1 for the isolated 5/10/20-user runs and separate browser contexts. Use CHECK_PHONE_RELEASE=1 and CHECK_BROWSER_MATRIX=1 separately. Keep tests on disposable SQLite.
 
-Before integrating into main, confirm the existing Render store and backup plus stable JWT_SECRET (at least 32 characters). Check MONGO_URI and the selected MONGO_DB or confirm SQLITE_PATH is inside a mounted persistent disk. If SQLite is ephemeral, export and verify the existing records before any restart or deployment, migrate to durable storage and verify counts. Setting a different path or provider alone starts an empty store. Keep KITFORGE_ENABLE_LIVE_PAYMENTS=0. Fast-forward only, verify /api/health revision and demo mode, then run read-only production checks. Health on V1.2.3 cannot prove storage persistence.
+Keep KITFORGE_ENABLE_LIVE_PAYMENTS=0. Fast-forward only, verify /api/health revision and demo mode, then run read-only production checks. Health on V1.2.3 cannot prove storage persistence.
 
 # KITFORGE V1.2.3 ? Photo Artwork Transfer
 

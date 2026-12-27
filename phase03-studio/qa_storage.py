@@ -8,5 +8,6 @@ def isolate_storage(env):
     uri = env.pop("KITFORGE_QA_MONGO_URI", None)
     if uri:
         env["MONGO_URI"] = uri
-        env["MONGO_DB"] = "kitforge_qa_" + uuid4().hex
+        # Atlas limits database names to 38 bytes on this cluster.
+        env["MONGO_DB"] = "kitforge_qa_" + uuid4().hex[:24]
         print("Isolated MongoDB QA:", env["MONGO_DB"], flush=True)

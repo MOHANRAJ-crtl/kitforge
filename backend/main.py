@@ -1009,6 +1009,20 @@ def record_vote(key, body):
     votes = dict(poll.get("votes", {}))
     if voter_hash in votes:
         raise HTTPException(409, "You have already voted in this poll")
+    if mongo is not None:
+        from pymongo import ReturnDocument
+
+        # Independent voters need not compete to replace the entire poll.
+        field = "votes." + voter_hash
+        updated = mongo["polls"].find_one_and_update(
+            {"_id": key, "closed": {"$ne": True}, field: {"$exists": False}},
+            {"$set": {field: body.optionId}, "$inc": {"version": 1}},
+            return_document=ReturnDocument.AFTER,
+        )
+        if updated is None:
+            # Re-read to distinguish a duplicate vote, closure or removal.
+            raise HTTPException(409, "Record changed. Refresh and retry.")
+        return poll_public(updated)
     votes[voter_hash] = body.optionId
     updated = {**poll, "votes": votes, "version": poll.get("version", 0)+1}
     persist_update(key, poll, updated, "polls")
