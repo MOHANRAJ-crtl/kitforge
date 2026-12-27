@@ -14,6 +14,7 @@ import {
 } from 'three'
 
 import { categories, extraPattern } from './designLibrary'
+import { artworkPanels } from './photoArtwork'
 export const patterns = Object.values(categories).flat()
 // Keep saved placement, thumbnails and pattern generators in 512 design units.
 // Allocate pixels by panel coverage. Narrow bindings never need a full torso map.
@@ -52,6 +53,7 @@ export function initialDesign(product) {
   const [primary, secondary, accent] = product.colors
   return {
     family:product.family,
+    artwork:{},
     primary,
     secondary,
     accent,
@@ -291,9 +293,20 @@ function paint(canvas, side, config, images) {
     gradient.addColorStop(1,config.gradientColor||'#151b22')
     ctx.save();ctx.globalAlpha=config.gradientStrength;ctx.fillStyle=gradient;ctx.fillRect(0,0,N,N);ctx.restore()
   }
+  const photo = config.artwork?.[side]
+  const photoImage = photo && images[config.logos.length + 2 + artworkPanels.indexOf(side)]
+  if (photoImage) {
+    ctx.save()
+    ctx.translate((.5 + photo.offsetX) * N, (.5 + photo.offsetY) * N)
+    ctx.scale(1, aspect)
+    ctx.rotate(photo.angle * Math.PI / 180)
+    ctx.scale(photo.scale * (photo.flipX ? -1 : 1), photo.scale / aspect * (photo.flipY ? -1 : 1))
+    ctx.drawImage(photoImage, -N/2, -N/2, N, N)
+    ctx.restore()
+  }
   ctx.textAlign = 'center'  
   ctx.fillStyle = config.ink
-  if (side === 'front'&&!config.noMark) {
+  if (side === 'front'&&!config.noMark && !photo) {
     ctx.save()
     const lower = lowerBody(config.family)
     const diagonal = !lower && (zone?.pattern ?? config.front)==='Diagonal stripes' &&
@@ -427,12 +440,13 @@ function Garment({ family, modelId, config, compact: lowQuality, onPlacement, pl
   const smallStage = useThree(s=>s.size.width<620 || s.gl.capabilities.maxTextureSize<2048)
   const compact = smallStage || lowQuality
   const [loadedImages, setImages] = useState(null)
-  const logoSources = JSON.stringify([...config.logos.map((logo) => logo.src),config.frontTile||'',config.backTile||''])
-  const images = loadedImages?.sources === logoSources ? loadedImages.images : noImages
+  const imageSources = JSON.stringify([...config.logos.map(logo => logo.src), config.frontTile || '', config.backTile || '',
+    ...artworkPanels.map(side => config.artwork?.[side]?.src || '')])
+  const images = loadedImages?.sources === imageSources ? loadedImages.images : noImages
   useEffect(() => {
     let live = true
     Promise.all(
-      JSON.parse(logoSources).map(
+      JSON.parse(imageSources).map(
         (src) =>
           new Promise((resolve) => {
             if(!src){resolve(null);return}
@@ -443,12 +457,12 @@ function Garment({ family, modelId, config, compact: lowQuality, onPlacement, pl
           }),
       ),
     ).then((result) => {
-      if (live) setImages({ sources: logoSources, images: result })
+      if (live) setImages({ sources: imageSources, images: result })
     })
     return () => {
       live = false
     }
-  }, [logoSources])
+  }, [imageSources])
   const model = useMemo(() => {
     const obj = scene.clone(true)
     const materials = {}
@@ -635,7 +649,7 @@ function Garment({ family, modelId, config, compact: lowQuality, onPlacement, pl
   }, [releaseDrag, model, placementMode])
   useEffect(() => {
     // Compare small print descriptors, never stringify an uploaded image per panel.
-    const { logos, zones, textPositions, typeStyles, textOrder, frontTile, backTile, front, back, frontInk, backInk, ...shared } = config
+    const { logos, zones, artwork: photos, textPositions, typeStyles, textOrder, frontTile, backTile, front, back, frontInk, backInk, ...shared } = config
     for (const [field] of textFields) delete shared[field]
     const common = JSON.stringify(shared)
     Object.entries(model.materials).forEach(([side, mat]) => {
@@ -649,7 +663,8 @@ function Garment({ family, modelId, config, compact: lowQuality, onPlacement, pl
         return regions.includes(place.side) ? [[field,config[field],place,typeStyles?.[field]]] : []
       })
       const print = side.endsWith('front') ? [front,frontInk] : side.endsWith('back') ? [back,backInk] : null
-      const stamp = common + JSON.stringify([print, regions.map(key=>zones?.[key]), artwork, letters])
+      const { src, ...photoPlacement } = photos?.[side] || {}
+      const stamp = common + JSON.stringify([print, regions.map(key=>zones?.[key]), artwork, letters, Boolean(src), photoPlacement])
       const prev = model.stamps.get(side)
       if (prev?.stamp===stamp && prev.images===images) return
       model.stamps.set(side,{stamp,images})

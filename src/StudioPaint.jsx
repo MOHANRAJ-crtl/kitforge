@@ -6,6 +6,8 @@ import { categories } from './designLibrary'
 import { swatch } from './garment'
 import { api, readStore, writeStore } from './shared'
 import { cameraForPanel } from './garmentPlacement'
+import { artworkDefaults, encodeArtwork } from './photoArtwork'
+import { renderPreparedCanvas, sanitizeImageFile } from './photoToJersey'
 
 const palette = 'ffffff d3d3d3 a9a9a9 606060 171b19 e8dfce ffec6a ffc600 ff8936 ff5700 d62624 680d1e ffbad6 f251a7 a354d7 7252e3 336bee 004cff a6f4fa 14d3e2 00afa8 006747 c6ff00 29a11d'.split(' ').map(c => '#' + c)
 const names = 'White Silver Ash Graphite Black Sand Lemon Gold Tangerine Orange Red Burgundy Blush Pink Orchid Violet Blue Royal Ice Cyan Turquoise Emerald Volt Grass'.split(' ')
@@ -38,6 +40,51 @@ function Hex({ value, set }) {
       <Pipette size={18} />
     </div>
   )
+}
+
+function PhotoLayer({ layer, update, remove, setMessage }) {
+  const input = useRef(null)
+  const mounted = useRef(true)
+  const [busy, setBusy] = useState(false)
+  useEffect(() => {
+    mounted.current = true
+    return () => { mounted.current = false }
+  }, [])
+  async function replace(event) {
+    const file = event.target.files?.[0]
+    event.target.value = ''
+    if (!file) return
+    setBusy(true)
+    try {
+      const { dataUrl } = await sanitizeImageFile(file)
+      const canvas = await renderPreparedCanvas(dataUrl, { crop: { x: 0, y: 0, w: 1, h: 1 }, size: 640 })
+      if (mounted.current) update({ src: encodeArtwork(canvas) })
+    } catch (error) {
+      if (mounted.current) setMessage(error.message)
+    } finally {
+      if (mounted.current) setBusy(false)
+    }
+  }
+  return <fieldset className="kf-photo-layer" disabled={busy}>
+    <legend>{t('Photo artwork')}</legend>
+    <small>{t('Panel colour shows where the image is transparent.')}</small>
+    {[
+      ['scale', 'Artwork scale', .25, 3, .01],
+      ['offsetX', 'Artwork horizontal position', -.5, .5, .01],
+      ['offsetY', 'Artwork vertical position', -.5, .5, .01],
+      ['angle', 'Artwork rotation', -180, 180, 1],
+    ].map(([key, name, min, max, step]) => <label key={key}>{t(name)}
+      <input type="range" {...{ min, max, step }} value={layer[key]} onChange={e => update({ [key]: +e.target.value })}/>
+    </label>)}
+    <div className="kf-photo-actions">
+      <button type="button" aria-pressed={layer.flipX} onClick={() => update({ flipX: !layer.flipX })}>{t('Flip artwork horizontally')}</button>
+      <button type="button" aria-pressed={layer.flipY} onClick={() => update({ flipY: !layer.flipY })}>{t('Flip artwork vertically')}</button>
+      <button type="button" onClick={() => update(artworkDefaults)}>{t('Reset artwork alignment')}</button>
+      <input ref={input} hidden type="file" accept="image/png,image/jpeg,image/webp" onChange={replace}/>
+      <button type="button" disabled={busy} onClick={() => input.current.click()}>{t('Replace with prepared artwork')}</button>
+      <button type="button" disabled={busy} onClick={remove}>{t('Remove photo artwork')}</button>
+    </div>
+  </fieldset>
 }
 
 export function Paint({ d, set, side, select, areas, setView, tab, product, setMessage, onOpenPhoto, onOpenSuggest }) {
@@ -178,6 +225,12 @@ export function Paint({ d, set, side, select, areas, setView, tab, product, setM
         </button>
       )}
       <hr />
+      {d.artwork?.[side] && <PhotoLayer key={side} layer={d.artwork[side]} setMessage={setMessage}
+        update={patch => set({ artwork: { ...d.artwork, [side]: { ...d.artwork[side], ...patch } } })}
+        remove={() => {
+          const { [side]: removed, ...artwork } = d.artwork
+          set({ artwork })
+        }}/>}
       {tab === 'Colours' ? (
         <>
           <div className="kfseg">

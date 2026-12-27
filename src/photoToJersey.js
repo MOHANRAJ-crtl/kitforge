@@ -66,7 +66,7 @@ export async function sanitizeImageFile(file) {
   }
 }
 
-export async function renderPreparedCanvas(dataUrl, { crop, rotate = 0, flipX = false } = {}) {
+export async function renderPreparedCanvas(dataUrl, { crop, rotate = 0, flipX = false, size = ANALYSIS_SIZE } = {}) {
   const img = new Image()
   await new Promise((res, rej) => {
     img.onload = res
@@ -85,7 +85,7 @@ export async function renderPreparedCanvas(dataUrl, { crop, rotate = 0, flipX = 
   const swap = Math.abs(rotate % 180) === 90
   const width = swap ? sh : sw
   const height = swap ? sw : sh
-  const scale = ANALYSIS_SIZE / Math.max(width, height)
+  const scale = size / Math.max(width, height)
   const canvas = document.createElement('canvas')
   canvas.width = Math.max(1, Math.round(width * scale))
   canvas.height = Math.max(1, Math.round(height * scale))

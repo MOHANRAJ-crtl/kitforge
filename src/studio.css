@@ -234,3 +234,13 @@
 .p2j-construction { display: flex; flex-wrap: wrap; gap: 8px; min-width: 0; }
 .p2j-construction label { display: grid; gap: 4px; }
 .p2j-construction select { min-height: 40px; border: 1px solid #c2c5c5; border-radius: 8px; padding: 4px 8px; background: white; color: #111; }
+.p2j-modes { display: flex; flex-wrap: wrap; gap: 8px 16px; min-width: 0; }
+.p2j-modes label,.p2j-art-options label.p2j-check { display: flex; align-items: center; gap: 6px; }
+.p2j-art-options { flex: 1 1 480px; }
+.p2j-art-options small { flex-basis: 100%; }
+.p2j-alignment { display: block; max-width: 100%; }
+.p2j-alignment circle { fill: #c6ff00; cursor: move; touch-action: none; }
+.p2j-alignment circle:focus-visible { stroke: white; }
+.kf-photo-layer { min-width: 0; display: grid; gap: 8px; }
+.kf-photo-layer input[type=range] { width: 100%; }
+.kf-photo-actions { display: flex; flex-wrap: wrap; gap: 5px; }

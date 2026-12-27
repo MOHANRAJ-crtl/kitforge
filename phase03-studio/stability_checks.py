@@ -94,6 +94,7 @@ def select_photos(page, samples, url, out):
     for index, (pattern, path) in enumerate(samples.items()):
         modal.locator('input[type=file]').first.set_input_files(str(path))
         modal.get_by_role("img", name="Uploaded jersey").wait_for()
+        modal.get_by_role("radio", name="Similar Pattern").check()
         modal.locator(".p2j-consent input").check()
         modal.get_by_role("button", name="Analyse & reconstruct").click()
         assert not modal.get_by_role("alert").count(), modal.get_by_role("alert").all_text_contents()

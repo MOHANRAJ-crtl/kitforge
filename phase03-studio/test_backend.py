@@ -155,6 +155,11 @@ try:
             },
         },
         "logos": [{"src": TINY_PNG, "side": "front", "x": 0.68, "y": 0.3, "size": 0.18, "rotation": 0}],
+        "artwork": {
+            "front": {"src": TINY_PNG, "scale": 1.2, "angle": 19, "offsetX": .10, "offsetY": -.08, "flipX": True, "flipY": False},
+            "back": {"src": TINY_PNG},
+            "left sleeve": {"src": TINY_PNG},
+        },
         "meta": {"source": "test-suite"},
     }
     st, created = req("POST", "/api/designs", {
@@ -175,6 +180,15 @@ try:
     assert st == 200
     assert fetched["config"]["sponsor"] == "APEX"
     assert fetched["config"]["number"] == "07"
+    assert fetched["config"]["artwork"]["front"] == v2_config["artwork"]["front"]
+    assert fetched["config"]["artwork"]["left sleeve"]["src"] == TINY_PNG
+    for invalid in [
+        {"collar": {"src": TINY_PNG}},
+        {"front": {"src": "https://example.invalid/art.png"}},
+        {"front": {"src": TINY_PNG, "angle": 181}},
+    ]:
+        invalid_config = {**v2_config, "artwork": invalid}
+        assert req("POST", "/api/designs", {"title": "Invalid artwork", "product": "football-2", "config": invalid_config}, u1["token"])[0] == 422
     assert fetched["config"]["typeStyles"]["number"]["size"] == 1.4
     assert fetched["config"]["typeStyles"]["name"]["size"] == .7
     assert fetched["config"]["typeStyles"]["number"]["font"] == "Impact"
@@ -221,6 +235,7 @@ try:
     assert st == 201, order
     assert order["subtotal"] == product["price"] * 6
     assert order["items"][0]["design"]["zones"]["left shoulder"]["offsetX"] == 0.12
+    assert order["items"][0]["design"]["artwork"]["front"] == v2_config["artwork"]["front"]
     assert order["items"][0]["players"][0]["number"] == "07"
     assert order["items"][0]["design"]["typeStyles"]["number"]["size"] == 1.4
     assert order["items"][0]["design"]["typeStyles"]["name"]["size"] == .7

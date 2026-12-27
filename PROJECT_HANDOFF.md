@@ -1,3 +1,13 @@
+# KITFORGE V1.2.3 ? Photo Artwork Transfer
+
+Rollback target `8a0d4b2c3dcdd1aee51c497e28637df670e53769` (V1.2.2). The source archive and original handoff are in `backups/v1.2.3-8a0d4b2/`. Redeploy that revision or revert the release with a new commit. Keep the existing database.
+
+Photo Artwork Transfer is the default. Review the outline over the source image and move the four corners to correct perspective. For a difficult background, place the entire outline inside the fabric before confirming it. A back photo is optional. Sleeve transfer is opt-in per sleeve and covers the front-facing portion. Collar and trim retain editable colours. Similar Pattern still uses the V1.2.2 preset approximation.
+
+The extracted artwork is a separate bounded raster layer on the existing garment UVs. Studio applies it under text and logos. The affected panel in Colours or Patterns provides scale, position, rotation, flip, replace and remove controls. Save, design sharing and checkout preserve the layer. Keep original references and screenshots local. The account save contains the extracted panel images.
+
+Run `npm.cmd run build`, the existing backend and API smoke tests, and `python phase03-studio/qa_e2e.py` with `CHECK_ARTWORK_RELEASE=1` on isolated SQLite. The browser checks original image pixels in WebGL panel textures, tests six distinct synthetic photographic references and exercises Studio transfer, rotation, logo and number edits, artwork placement, and restore. `CHECK_PHONE_RELEASE=1` covers touch and 3D failure recovery. Check the deployed revision through Render health and do a read-only transfer before the presentation.
+
 # KITFORGE V1.2.2 — Stability and Compatibility Update
 
 The recovery revision is `818f9e44a7e2212f4614a35f5ee20fd88adefec8`, verified on GitHub main and Render before editing. The checked-in source and prior handoff are archived locally in `backups/v1.2.2-818f9e4/`. For rollback, restore that Render deploy or revert this release with a new commit and push normally. Keep persistent data in place.

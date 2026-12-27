@@ -139,6 +139,11 @@ try:
             run_stability(pw, browser, page, URL, tmpdir.name, OUT)
             assert not errors, errors[:8]
             sys.exit(0)
+        if os.getenv("CHECK_ARTWORK_RELEASE"):
+            from artwork_checks import run_artwork
+            run_artwork(page, URL, tmpdir.name, OUT)
+            assert not errors, errors[:8]
+            sys.exit(0)
 
         if os.getenv("CHECK_POLISH_RELEASE"):
             page.locator(".kf-discovery").wait_for()

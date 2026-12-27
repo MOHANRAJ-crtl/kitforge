@@ -338,6 +338,24 @@ class DesignZone(BaseModel):
     direction: float = Field(default=90, ge=0, le=360)
 
 
+ArtworkPanel = Literal["front", "back", "left sleeve", "right sleeve"]
+
+
+class PhotoArtwork(BaseModel):
+    src: str = Field(min_length=20, max_length=160000)
+    scale: float = Field(default=1, ge=.25, le=3)
+    angle: float = Field(default=0, ge=-180, le=180)
+    offsetX: float = Field(default=0, ge=-.5, le=.5)
+    offsetY: float = Field(default=0, ge=-.5, le=.5)
+    flipX: bool = False
+    flipY: bool = False
+
+    @field_validator("src")
+    @classmethod
+    def safe_image(cls, value):
+        return validate_art(value)
+
+
 class DesignConfig(BaseModel):
     schemaVersion: int = Field(default=2, ge=1, le=5)
     zones: dict[ZoneKey, DesignZone] = Field(default_factory=dict)
@@ -376,6 +394,7 @@ class DesignConfig(BaseModel):
     textSize: float = Field(default=1.0, ge=0.4, le=1.5)
     frontTile: str = Field(default="", max_length=250000)
     backTile: str = Field(default="", max_length=250000)
+    artwork: dict[ArtworkPanel, PhotoArtwork] = Field(default_factory=dict, max_length=4)
 
     @field_validator("frontTile", "backTile")
     @classmethod
@@ -547,9 +566,10 @@ def order_snapshot(body, email, key):
         for logo in line.design.logos
     )
     tile_bytes = sum(len(line.design.frontTile)+len(line.design.backTile) for line in body.items if line.design)
-    if logo_bytes + tile_bytes + sum(len(line.preview or "") for line in body.items) > 10_000_000:
+    artwork_bytes = sum(len(layer.src) for line in body.items if line.design for layer in line.design.artwork.values())
+    if logo_bytes + tile_bytes + artwork_bytes + sum(len(line.preview or "") for line in body.items) > 10_000_000:
         raise HTTPException(
-            422, "Split this order into smaller orders to fit the logo storage limit"
+            422, "Split this order into smaller orders to fit the artwork storage limit"
         )
     for line in body.items:
         product = catalogue_by_id.get(line.product)

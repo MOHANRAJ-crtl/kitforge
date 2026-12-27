@@ -20,6 +20,7 @@ export function lookSettings(look) {
   const [primary, secondary, accent] = look.colors
   return {
     zones: {},
+    artwork: {},
     primary,
     secondary,
     accent,

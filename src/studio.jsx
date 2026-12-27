@@ -8,6 +8,7 @@ import {label as panelLabel} from './panelState'
 import {Users,Bookmark,Layers,Shield,LayoutGrid,Minus,Plus,Maximize2,Sparkles,Vote} from 'lucide-react'
 import { lettering, cameraForPanel, printablePanels, textFields, textPlacement } from './garmentPlacement'
 import {Placement} from './placement'
+import { artworkPanels } from './photoArtwork'
 import {looks,lookSettings,lowerBody} from './looks'
 import { Colours, Construction } from './visualTools'
 import { useEffect, useReducer, useRef, useState } from 'react'
@@ -739,6 +740,11 @@ export default function Studio({
                       const cfg=design.config
                       const image=/^data:image\/(png|webp|jpeg);base64,[a-z0-9+/=]+$/i
                       if([cfg.frontTile,cfg.backTile,...cfg.logos.map(l=>l.src)].some(src=>src&&!image.test(src)))throw Error('Only embedded raster images are supported.')
+                      if(cfg.artwork && (typeof cfg.artwork !== 'object' || Object.entries(cfg.artwork).some(([key, layer]) =>
+                        !artworkPanels.includes(key) || !layer || typeof layer.src !== 'string' || layer.src.length > 160000 || !image.test(layer.src)
+                        || [['scale',.25,3],['angle',-180,180],['offsetX',-.5,.5],['offsetY',-.5,.5]].some(([field,min,max]) =>
+                          !Number.isFinite(layer[field]) || layer[field] < min || layer[field] > max)
+                        || ['flipX','flipY'].some(field => typeof layer[field] !== 'boolean')))) throw Error('Invalid photo artwork.')
                       if((cfg.neck&&!['v','crew','mandarin','polo'].includes(cfg.neck))||(cfg.cut&&!['long','short','tank'].includes(cfg.cut)))throw Error('Unknown garment construction.')
                       if(textFields.some(([k])=>cfg[k]!=null&&typeof cfg[k]!=='string')||Object.values(cfg.zones||{}).some(z=>!z||!/^#[0-9a-f]{6}$/i.test(z.base)||(z.gradient&&!/^#[0-9a-f]{6}$/i.test(z.fade))))throw Error('Invalid panel or lettering settings.')
                       if(design.order&&(!product.fits.includes(design.order.fit)||!product.sizes.includes(design.order.size)||!Array.isArray(design.order.players)))throw Error('Incompatible order.')
@@ -768,7 +774,10 @@ export default function Studio({
 
       </>}
     </aside>
-    {showPhoto&&<PhotoToJersey product={product} currentConfig={d} session={session} onClose={()=>setShowPhoto(false)} onApply={next=>{set(next);setShowPhoto(false);setTab('Colours');setMessage('Photo approximation applied. Use Undo to revert.')}}/>}
+    {showPhoto&&<PhotoToJersey product={product} currentConfig={d} session={session} onClose={()=>setShowPhoto(false)} onApply={next=>{
+      set(next);setShowPhoto(false);setTab('Colours');select('front');setView({name:'Front'})
+      setMessage(next.artwork?.front ? 'Photo artwork applied. Adjust it in Colours or Patterns.' : 'Photo approximation applied. Use Undo to revert.')
+    }}/>}
     {showSuggest&&<DesignSuggestions product={product} currentConfig={d} onClose={()=>setShowSuggest(false)} onApply={next=>{set(next);setShowSuggest(false);setTab('Colours');setMessage('Suggested design applied. Use Undo to revert.')}}/>}
     {message&&<button role="status" className={message.startsWith('Saved ') ? "kfnotice kfnotice-saved" : "kfnotice"} onClick={()=>setMessage('')}>{message} &times;</button>}
   </main>
