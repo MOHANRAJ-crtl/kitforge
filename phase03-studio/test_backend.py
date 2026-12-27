@@ -289,6 +289,24 @@ try:
     assert len(body["photoRequests"]) == 1
     assert req("PATCH", "/api/admin/settings", {"storeName": "KITFORGE", "announcement": "Local QA"}, adm["token"])[0] == 200
 
+    # Restart the real API against the same isolated file and signing configuration.
+    command = proc.args
+    proc.terminate()
+    proc.wait(timeout=5)
+    proc = subprocess.Popen(command, cwd=str(ROOT / "backend"), env=env)
+    for _ in range(40):
+        try:
+            if req("GET", "/api/health")[0] == 200:
+                break
+        except OSError:
+            time.sleep(.15)
+    assert req("GET", "/api/session", token=u1["token"]) == (200, u1["user"])
+    assert req("GET", "/api/session", token="invalid")[0] == 401
+    assert req("GET", "/api/preferences", token=u1["token"])[1]["address"] == prefs["address"]
+    assert req("GET", "/api/orders", token=u1["token"])[1][0]["id"] == order["id"]
+    assert req("GET", f"/api/designs/{did}", token=u1["token"])[0] == 200
+    print("Restart with persistent SQLite and signing secret passed")
+
     # Delete poll & design as owner
     assert req("DELETE", f"/api/polls/{pid}", token=u1["token"])[0] == 200
     assert req("DELETE", f"/api/designs/{did}", token=u1["token"])[0] == 200

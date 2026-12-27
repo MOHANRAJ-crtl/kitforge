@@ -105,6 +105,10 @@ try:
     print("Servers up", flush=True)
 
     with sync_playwright() as pw:
+        if os.getenv("CHECK_MULTIUSER"):
+            from multiuser_checks import run
+            run(pw, URL, be_env["ADMIN_PASSWORD"])
+            sys.exit(0)
         if os.getenv("CHECK_BROWSER_MATRIX"):
             from stability_checks import run_browser_matrix
             run_browser_matrix(pw, URL)

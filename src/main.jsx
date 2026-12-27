@@ -312,7 +312,54 @@ function StudioRoute(props) {
     <Missing />
   )
 }
-function App() {
+function SessionGate() {
+  const [cached] = useState(() => readStore('session', null))
+  const [initial, ready] = useState(cached ? undefined : null)
+  const [error, fail] = useState('')
+  useLayoutEffect(() => {
+    document.getElementById('forge-boot')?.remove()
+    const sync = event => {
+      if (event.type === 'storage' && event.key !== 'kitforge:session' && event.key !== null) return
+      if (event.type === 'pageshow' && !event.persisted) return
+      window.location.reload()
+    }
+    const expire = event => {
+      if (readStore('session', null)?.token !== event.detail) return
+      window.dispatchEvent(new Event('kitforge-save-draft'))
+      localStorage.removeItem('kitforge:session')
+      const next = location.pathname === '/signin' ? '/account' : location.pathname + location.search
+      location.replace('/signin?expired=1&next=' + encodeURIComponent(next))
+    }
+    window.addEventListener('kitforge-expired', expire)
+    window.addEventListener('storage', sync)
+    window.addEventListener('pageshow', sync)
+    if (cached) api('/session', {}, cached).then(user => {
+      if (readStore('session', null)?.token === cached.token) ready({token: cached.token, user})
+    }).catch(e => fail(e.message))
+    return () => {
+      window.removeEventListener('kitforge-expired', expire)
+      window.removeEventListener('storage', sync)
+      window.removeEventListener('pageshow', sync)
+    }
+  }, [cached])
+  if (initial === undefined) return <main className="section interior">
+    {error ? <><p role="alert">{error}</p><button className="button lime" onClick={()=>location.reload()}>Retry</button></> : <p role="status">Checking session...</p>}
+  </main>
+  return <App initial={initial} />
+}
+
+// All tabs checking out the same bag must submit the same idempotency key.
+function revisedBag(items) {
+  if (!items.length) return []
+  return [{...items[0], checkoutId:crypto.randomUUID()}, ...items.slice(1)]
+}
+
+function bagKeys(session) {
+  const owner = session?.user.email || 'guest'
+  return ['cart:' + owner, 'wishlist:' + owner]
+}
+
+function App({ initial }) {
   const [,setLocale]=useState(document.documentElement.lang)
   useEffect(()=>{
     const update=()=>setLocale(document.documentElement.lang)
@@ -320,9 +367,18 @@ function App() {
     return ()=>window.removeEventListener('kitforge-language',update)
   },[])
   const [catalogue, setCatalogue] = useState(seed)
-  const [session, setSessionState] = useState(() => readStore('session', null))
-  const [cart, setCartState] = useState(() => readStore('cart', []).filter(item => item.product !== 'cricket-3'))
-  const [wishlist, setWishlist] = useState(() => readStore('wishlist', []))
+  const [session, setSessionState] = useState(initial)
+  const [cartKey, wishlistKey] = bagKeys(session)
+  const [cart, setCartState] = useState(() => readStore(cartKey, []).filter(item => item.product !== 'cricket-3'))
+  const [wishlist, setWishlist] = useState(() => readStore(wishlistKey, []))
+  useEffect(() => {
+    const syncBag = event => {
+      if (event.key === 'kitforge:' + cartKey) setCartState(readStore(cartKey, []))
+      if (event.key === 'kitforge:' + wishlistKey) setWishlist(readStore(wishlistKey, []))
+    }
+    window.addEventListener('storage', syncBag)
+    return () => window.removeEventListener('storage', syncBag)
+  }, [cartKey, wishlistKey])
   const [alert, setAlert] = useState('')
   const loc = useLocation()
   useEffect(()=>{
@@ -368,7 +424,24 @@ function App() {
     if (!rendering) refresh()
   }, [rendering])
   function setSession(value) {
-    writeStore('session', value)
+    const [bag, wishes] = bagKeys(value)
+    let items = readStore(bag, [])
+    let likes = readStore(wishes, [])
+    if (value && !session) {
+      const incoming = cart.filter(item => !items.some(saved => saved.key === item.key))
+      if (incoming.length) items = revisedBag([...items, ...incoming])
+      likes = [...new Set([...likes, ...wishlist])]
+      writeStore(bag, items)
+      writeStore(wishes, likes)
+    }
+    if (value) writeStore('session', value)
+    else localStorage.removeItem('kitforge:session')
+    if (value && !session) {
+      localStorage.removeItem('kitforge:' + cartKey)
+      localStorage.removeItem('kitforge:' + wishlistKey)
+    }
+    setCartState(items)
+    setWishlist(likes)
     setSessionState(value)
     if(value)api('/preferences',{},value).then(p=>{
       if(p.language&&readStore('session',null)?.token===value.token){
@@ -378,8 +451,13 @@ function App() {
       }
     }).catch(()=>{})
   }
-  function setCart(value) {
-    writeStore('cart', value)
+  function setCart(value, completed) {
+    if (completed) {
+      const latest = readStore(cartKey, [])[0]
+      if ((latest?.checkoutId || latest?.key) !== completed) return
+    }
+    value = revisedBag(value)
+    writeStore(cartKey, value)
     setCartState(value)
   }
   function add(item) {
@@ -393,7 +471,7 @@ function App() {
       ? wishlist.filter((x) => x !== id)
       : [...wishlist, id]
     try {
-      writeStore('wishlist', value)
+      writeStore(wishlistKey, value)
       setWishlist(value)
     } catch (err) {
       setAlert(err.message)
@@ -430,7 +508,7 @@ function App() {
           )}
         </>
       )}
-      <div id="content" key={loc.pathname} className={transition ? "kf-route-enter" : undefined}>
+      <div id="content" key={JSON.stringify([loc.pathname,cartKey])} className={transition ? "kf-route-enter" : undefined}>
         <PageBoundary>{pendingCatalogue ?
           (catalogueError ? <main className="section interior"><h1>{t('Page unavailable')}</h1><button className="button lime" onClick={refresh}>{t('Retry')}</button></main> :
             loc.pathname.startsWith('/studio/') ? <RouteLoading studio /> : <CatalogueSkeleton />) :
@@ -525,6 +603,6 @@ function App() {
 }
 createRoot(document.getElementById('root')).render(
   <BrowserRouter>
-    <App />
+    <SessionGate />
   </BrowserRouter>,
 )

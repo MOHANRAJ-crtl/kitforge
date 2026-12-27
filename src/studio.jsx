@@ -297,17 +297,30 @@ export default function Studio({
         return
       }
     }
-    if(!designId&&!params.has('kit')&&!params.has('look')){
+    let interrupted=false
+    try {
+      interrupted=sessionStorage.getItem(recovery+':interrupted')===location.search
+      sessionStorage.removeItem(recovery+':interrupted')
+    } catch {}
+    if(interrupted||(!designId&&!params.has('kit')&&!params.has('look'))){
       const last=readStore(recovery,null)
-      if(last&&confirm('Resume your last local edit for '+product.name+'? Cancel starts from the product selection.'))dispatch({type:'set',value:last})
+      if(last&&confirm('Resume your last local edit for '+product.name+'? Cancel starts from the product selection.')){
+        loaded.current=true
+        dispatch({type:'set',value:last})
+      }
     }
   },[recovery])
   useEffect(()=>{
     if(!data.past.length&&!data.future.length)return
     const persist=()=>{try{writeStore(recovery,data.present)}catch(e){setMessage(e.message)}}
     const timer=setTimeout(persist,400)
+    const interrupted=()=>{
+      persist()
+      try{sessionStorage.setItem(recovery+':interrupted',location.search)}catch{}
+    }
+    window.addEventListener('kitforge-save-draft',interrupted)
     window.addEventListener('pagehide',persist)
-    return()=>{clearTimeout(timer);window.removeEventListener('pagehide',persist)}
+    return()=>{clearTimeout(timer);window.removeEventListener('kitforge-save-draft',interrupted);window.removeEventListener('pagehide',persist)}
   },[data,recovery])
   useEffect(()=>{if(message){const id=setTimeout(()=>setMessage(''),4400);return()=>clearTimeout(id)}},[message])
 
@@ -355,7 +368,7 @@ export default function Studio({
     )
   useEffect(() => {
     let current = true
-    const local = readStore('designs', [])
+    const local = session ? [] : readStore('designs', [])
     if (!session) setSaved(local)
     else
       api('/designs', {}, session)

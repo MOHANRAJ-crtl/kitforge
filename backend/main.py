@@ -90,6 +90,18 @@ def records(bucket, key=None):
         ]
 
 
+def owned_records(bucket, email):
+    # Filter before materializing other customers' large embedded textures.
+    if mongo is not None:
+        return list(mongo[bucket].find({"owner": email}, {"_id": 0}))
+    with closing(sqlite3.connect(DB)) as db:
+        rows = db.execute(
+            "SELECT data FROM records WHERE bucket=? AND json_extract(data, '$.owner')=? ORDER BY rowid DESC",
+            (bucket, email),
+        )
+        return [json.loads(row[0]) for row in rows]
+
+
 def password_hash(password, salt=None):
     salt = salt or secrets.token_hex(16)
     hashed = hashlib.scrypt(
@@ -145,6 +157,14 @@ app = FastAPI(title="KITFORGE API", lifespan=lifespan)
 SPORTS, PRODUCTS = catalogue()
 
 
+@app.middleware("http")
+async def private_cache(request: Request, call_next):
+    response = await call_next(request)
+    if request.url.path.startswith("/api/"):
+        response.headers["Cache-Control"] = "private, no-store"
+    return response
+
+
 def encode(value):
     return base64.urlsafe_b64encode(value).decode().rstrip("=")
 
@@ -180,6 +200,12 @@ def require(auth, admin=False):
     if admin and user["role"] != "admin":
         raise HTTPException(403, "Administrator access required")
     return user
+
+
+@app.get("/api/session")
+def current_user(authorization: str | None = Header(default=None)):
+    user = require(authorization)
+    return {key: user[key] for key in ("email", "name", "role")}
 
 
 class Credentials(BaseModel):
@@ -453,7 +479,7 @@ class Design(BaseModel):
 @app.get("/api/designs")
 def get_designs(authorization: str | None = Header(default=None)):
     email = require(authorization)["email"]
-    return [x for x in records("designs") if x["owner"] == email and x["product"] != "cricket-3"]
+    return [x for x in owned_records("designs", email) if x["product"] != "cricket-3"]
 
 
 @app.post("/api/designs", status_code=201)
@@ -544,10 +570,19 @@ def preferences(authorization: str | None = Header(default=None)):
 @app.put("/api/preferences")
 def save_preferences(body: Preferences, authorization: str | None = Header(default=None)):
     user = require(authorization)
-    current = preferences(authorization)
-    updated = {**current, **body.model_dump(exclude_unset=True)}
-    write("preferences", user["email"], updated)
-    return updated
+    email = user["email"]
+    changes = body.model_dump(exclude_unset=True)
+    # Language sync and checkout can update different fields simultaneously.
+    if mongo is not None:
+        if changes:
+            mongo["preferences"].update_one({"_id": email}, {"$set": changes}, upsert=True)
+        return records("preferences", email) or {}
+    with closing(sqlite3.connect(DB)) as db, db:
+        db.execute("BEGIN IMMEDIATE")
+        row = db.execute("SELECT data FROM records WHERE bucket='preferences' AND id=?", (email,)).fetchone()
+        updated = {**(json.loads(row[0]) if row else {}), **changes}
+        db.execute("INSERT OR REPLACE INTO records VALUES ('preferences',?,?)", (email, json.dumps(updated)))
+        return updated
 
 
 class Checkout(BaseModel):
@@ -762,7 +797,7 @@ async def webhook(
 @app.get("/api/orders")
 def orders(authorization: str | None = Header(default=None)):
     email = require(authorization)["email"]
-    return [visible_order(x) for x in records("orders") if x["owner"] == email]
+    return [visible_order(x) for x in owned_records("orders", email)]
 
 
 @app.get("/api/orders/{key}")
@@ -876,7 +911,7 @@ def poll_public(poll):
 @app.get("/api/polls")
 def list_my_polls(authorization: str | None = Header(default=None)):
     email = require(authorization)["email"]
-    return [poll_public(p) for p in records("polls") if p["owner"] == email]
+    return [poll_public(p) for p in owned_records("polls", email)]
 
 
 @app.post("/api/polls", status_code=201)
@@ -918,6 +953,17 @@ def get_poll(key: str, authorization: str | None = Header(default=None)):
 
 @app.post("/api/polls/{key}/vote")
 def vote_poll(key: str, body: VotePayload):
+    # Retry only an optimistic write conflict, rechecking closure and voter each time.
+    for attempt in range(20):
+        try:
+            return record_vote(key, body)
+        except HTTPException as exc:
+            if exc.status_code != 409 or exc.detail != "Record changed. Refresh and retry." or attempt == 19:
+                raise
+            time.sleep(0.005 * (attempt + 1))
+
+
+def record_vote(key, body):
     poll = records("polls", key)
     if not poll:
         raise HTTPException(404, "Poll not found")

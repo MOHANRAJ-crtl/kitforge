@@ -25,19 +25,29 @@ export function writeStore(key, value) {
   }
 }
 export async function api(path, { method = 'GET', body } = {}, session) {
+  const controller = new AbortController()
+  const timer = setTimeout(() => controller.abort(), 60000)
   const response = await fetch(`/api${path}`, {
     method,
+    signal: controller.signal,
+    cache: 'no-store',
     headers: {
       ...(body ? { 'Content-Type': 'application/json' } : {}),
       ...(session ? { Authorization: `Bearer ${session.token}` } : {}),
     },
     body: body ? JSON.stringify(body) : undefined,
   }).catch(() => {
+    clearTimeout(timer)
     throw new Error(
-      'The KITFORGE server is unavailable. Start the backend and try again.',
+      'Connection failed or timed out. Check your network and try again.',
     )
   })
-  const data = await response.json().catch(() => null)
+  const data = await response.json().catch(() => null).finally(() => clearTimeout(timer))
+  if (session && response.status === 401) {
+    window.dispatchEvent(new CustomEvent('kitforge-expired', {detail:session.token}))
+    throw new Error('Session expired. Please sign in again.')
+  }
+  if (response.status >= 500) throw new Error(data?.detail && typeof data.detail === 'string' ? data.detail : 'Server error. Please try again.')
   if (!response.ok || data === null) {
     const detail = data?.detail
     throw new Error(

@@ -26,7 +26,7 @@ export function SignIn({ session, setSession }) {
       })
       setSession(data)
       navigate(
-        next?.startsWith('/') && !next.startsWith('//') ? next : '/account',
+        next?.startsWith('/') && !next.startsWith('//') && !next.includes('\\') ? next : '/account',
         { replace: true },
       )
     } catch (err) {
@@ -39,6 +39,7 @@ export function SignIn({ session, setSession }) {
     <main className="section interior">
       <div className="form-card">
         <h1>{t(create ? 'Create an account.' : 'Sign in.')}</h1>
+        {params.has('expired') && !session && <p role="alert">Session expired. Please sign in again.</p>}
         {session ? (
           <>
             <p>You’re signed in as {session.user.name}.</p>
@@ -197,7 +198,7 @@ export function Account({ session, setSession }) {
       {loading && <p>Loading orders…</p>}
         {error && <p className="error">{error}</p>}
         {orders?.length === 0 && (
-          <p className="empty">You haven’t placed any orders.</p>
+          <p className="empty">No orders yet.</p>
         )}
         {orders?.length>0&&<Orders orders={orders}/>}
       </section>
@@ -206,7 +207,7 @@ export function Account({ session, setSession }) {
         {designs.loading && <p>Loading designs…</p>}
         {designs.error && <p className="error">{designs.error}</p>}
         {designs.data?.length === 0 && (
-          <p className="empty">You haven’t saved any account designs.</p>
+          <p className="empty">No saved designs yet.</p>
         )}
         {designs.data?.map((d) => (
           <Link
@@ -359,7 +360,6 @@ export function Cart({ cart, setCart, products }) {
 export function Checkout({ cart, setCart, session, products, paymentMode }) {
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
-  const request = useRef(null)
   const submitting = useRef(false)
   const [remember,setRemember]=useState(false)
   const prefs=useResource(session?'/preferences':null,session)
@@ -385,32 +385,11 @@ export function Checkout({ cart, setCart, session, products, paymentMode }) {
     try {
       const shipping = Object.fromEntries(new FormData(e.currentTarget))
       if(remember)await api('/preferences',{method:'PUT',body:{address:shipping}},session)
-      const fingerprint = JSON.stringify([
-        session.user.email,
-        ...cart.map(({ key, quantity }) => [key, quantity]),
-      ])
-      if (request.current?.fingerprint !== fingerprint) {
-        let saved
-        try {
-          saved = JSON.parse(
-            sessionStorage.getItem('kitforge:checkout-request'),
-          )
-        } catch {}
-        request.current =
-          saved?.fingerprint === fingerprint
-            ? saved
-            : { fingerprint, id: crypto.randomUUID() }
-        try {
-          sessionStorage.setItem(
-            'kitforge:checkout-request',
-            JSON.stringify(request.current),
-          )
-        } catch {}
-      }
+      if (cart.length > 40) throw new Error('Remove items from your bag to check out up to 40 entries.')
       const body = {
         shipping,
-        items: cart.map(({ key, localOnly, ...item }) => item),
-        requestId: request.current.id,
+        items: cart.map(({ key, localOnly, checkoutId, ...item }) => item),
+        requestId: cart[0].checkoutId || cart[0].key,
       }
       let orderId
       if (payOnline) {
@@ -433,10 +412,7 @@ export function Checkout({ cart, setCart, session, products, paymentMode }) {
         const result = await api('/orders', { method: 'POST', body }, session)
         orderId = result.id
       }
-      setCart([])
-      try {
-        sessionStorage.removeItem('kitforge:checkout-request')
-      } catch {}
+      setCart([], body.requestId)
       navigate(`/orders/${orderId}?placed=1`, { replace: true })
     } catch (err) {
       setError(err.message)

@@ -1,3 +1,13 @@
+# KITFORGE V1.2.4 - Final Stability & Multi-User Reliability
+
+Baseline and rollback target is V1.2.3 at 1d42038be9cffe83ed27d5cbaf22866c2d4b7f10. Local backups/v1.2.4-1d42038/ holds source.zip and untracked.zip. These are workspace snapshots only. For rollback redeploy that revision against the same persistent database or revert the release in a new commit. Never reset production data.
+
+The browser validates restored bearer sessions with GET /api/session. A protected 401 clears only the matching token and returns through sign-in. Reopen Studio as the same account and accept the local recovery prompt. Tabs in one browser profile share sign-in. Use separate profiles or devices for independent presenters. New bags and wishlists are per account on this browser. Old unowned browser keys remain untouched and are not automatically assigned to anyone. Guest checkout transfers the new guest bag on login. A bag revision shares one order request ID across tabs. No changes to models, photo processing, payment mode or database schema.
+
+Build with npm.cmd run build. Run node phase03-studio/panels.test.mjs, node phase03-studio/verify-logic.mjs, python phase03-studio/test_backend.py, python tools/smoke_api.py and python phase03-studio/qa_e2e.py. Set CHECK_MULTIUSER=1 for the isolated 5/10/20-user runs and separate browser contexts. Use CHECK_PHONE_RELEASE=1 and CHECK_BROWSER_MATRIX=1 separately. Keep tests on disposable SQLite.
+
+Before integrating into main, confirm the existing Render store and backup plus stable JWT_SECRET (at least 32 characters). Check MONGO_URI and the selected MONGO_DB or confirm SQLITE_PATH is inside a mounted persistent disk. If SQLite is ephemeral, export and verify the existing records before any restart or deployment, migrate to durable storage and verify counts. Setting a different path or provider alone starts an empty store. Keep KITFORGE_ENABLE_LIVE_PAYMENTS=0. Fast-forward only, verify /api/health revision and demo mode, then run read-only production checks. Health on V1.2.3 cannot prove storage persistence.
+
 # KITFORGE V1.2.3 ? Photo Artwork Transfer
 
 Rollback target `8a0d4b2c3dcdd1aee51c497e28637df670e53769` (V1.2.2). The source archive and original handoff are in `backups/v1.2.3-8a0d4b2/`. Redeploy that revision or revert the release with a new commit. Keep the existing database.
