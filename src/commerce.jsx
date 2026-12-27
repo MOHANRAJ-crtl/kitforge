@@ -1,12 +1,12 @@
 import {t} from './language'
 import {Orders,EventLog,FulfillmentTimeline} from './Tracking'
-import PatternAdmin from './patternAdmin'
-import AdminDashboard from './AdminDashboard'
-import { useEffect, useRef, useState } from 'react'
+import { lazy, useEffect, useRef, useState } from 'react'
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { ArrowRight, CheckCircle2, Package, Trash2 } from 'lucide-react'
 import { api, money, productArt,readStore,writeStore } from './shared'
 import { openPayment } from './payment'
+
+const AdminDashboard = lazy(() => import('./AdminDashboard'))
 
 export function SignIn({ session, setSession }) {
   const [create, setCreate] = useState(false)
@@ -117,11 +117,15 @@ function SignInPrompt({ next }) {
     </main>
   )
 }
-export function useResource(path, session, revision = 0) {
+export function useResource(path, session, revision = 0, keepDuringRefresh = false) {
+  const previousRequest = useRef(null)
   const [result, setResult] = useState({ data: null, error: '', loading: true })
   useEffect(() => {
     let current = true
-    setResult({ data: null, error: '', loading: true })
+    const previous = previousRequest.current
+    const sameResource = previous?.path === path && previous?.session === session
+    previousRequest.current = { path, session }
+    setResult(result => ({ data: keepDuringRefresh && sameResource ? result.data : null, error: '', loading: true }))
     if (path)
       api(path, {}, session)
         .then((data) => {
@@ -134,7 +138,7 @@ export function useResource(path, session, revision = 0) {
     return () => {
       current = false
     }
-  }, [path, session, revision])
+  }, [path, session, revision, keepDuringRefresh])
   return result
 }
 export function Account({ session, setSession }) {
@@ -190,7 +194,7 @@ export function Account({ session, setSession }) {
       </div>
       <section className="directory-group">
         <h2>{t('Orders')}</h2>
-        {loading && <p>Loading orders…</p>}
+      {loading && <p>Loading orders…</p>}
         {error && <p className="error">{error}</p>}
         {orders?.length === 0 && (
           <p className="empty">You haven’t placed any orders.</p>
@@ -356,6 +360,7 @@ export function Checkout({ cart, setCart, session, products, paymentMode }) {
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const request = useRef(null)
+  const submitting = useRef(false)
   const [remember,setRemember]=useState(false)
   const prefs=useResource(session?'/preferences':null,session)
   const payOnline = paymentMode === 'razorpay'
@@ -373,7 +378,8 @@ export function Checkout({ cart, setCart, session, products, paymentMode }) {
     )
   async function submit(e) {
     e.preventDefault()
-    if (busy) return
+    if (submitting.current) return
+    submitting.current = true
     setBusy(true)
     setError('')
     try {
@@ -435,6 +441,7 @@ export function Checkout({ cart, setCart, session, products, paymentMode }) {
     } catch (err) {
       setError(err.message)
     } finally {
+      submitting.current = false
       setBusy(false)
     }
   }
@@ -526,7 +533,7 @@ export function Checkout({ cart, setCart, session, products, paymentMode }) {
               ? 'Pay securely with Razorpay.'
               : t('Demo checkout. No payment or shipment will occur.')}
           </p>
-          <button className="button lime" form="checkout" disabled={busy}>
+          <button className="button lime" form="checkout" disabled={busy} aria-busy={busy}>
             {busy
               ? 'Processing…'
               : payOnline
@@ -629,6 +636,7 @@ export function Order({ session, carrierTracking, add }) {
   return (
     <main className="section interior">
       <h1>{t(params.get('placed') ? 'Order placed.' : 'Order details.')}</h1>
+      {data?.payment === 'Demo order' && params.get('placed') === '1' && <p className="kf-order-confirmed" role="status"><CheckCircle2 size={22} />{t('Demo order confirmed')}</p>}
       {loading && <p>Loading order…</p>}
       {error && <p className="error">{error}</p>}
       {data && (
@@ -799,6 +807,7 @@ export function Admin({ session, refresh }) {
     allowed ? '/admin' : null,
     session,
     revision,
+    true,
   )
   if (!session) return <SignInPrompt next="/admin" />
   if (!allowed)

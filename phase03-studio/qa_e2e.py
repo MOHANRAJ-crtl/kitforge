@@ -117,11 +117,12 @@ try:
         assert locale.locator("option").all_text_contents() == ["English", "தமிழ் — Tamil", "हिन्दी — Hindi"]
         assert locale.evaluate("el => getComputedStyle(el).opacity") == "1"
         if not os.getenv("CHECK_VISUAL_RELEASE") and not os.getenv("CHECK_TEXT_RELEASE"):
-            turntable = page.locator(".promo video")
-            turntable.wait_for(state="attached")
-            assert turntable.get_attribute("src") is None
-            turntable.scroll_into_view_if_needed()
-            page.wait_for_function('document.querySelector(".promo video")?.getAttribute("src") === "/media/designer-fit-loop.mp4"')
+            page.locator(".kf-sport-picker button").get_by_text("Football", exact=True).click()
+            assert page.locator(".kf-sport-caption a").get_attribute("href") == "/sports/football"
+            page.locator(".kf-kit-flip").first.click()
+            assert page.locator(".kf-kit-art img").first.get_attribute("src").endswith("-back.webp")
+            page.locator(".kf-sample-list").get_by_role("button", name="Relay", exact=True).click()
+            assert page.get_by_role("link", name="Open this design in Studio").get_attribute("href").endswith("?look=relay")
         page.goto(URL+"/shop")
         page.locator(".header").wait_for()
         # 1. Sign in as admin (isolated temp DB)
@@ -168,6 +169,92 @@ try:
             assert page.get_by_label("Quantity", exact=True).input_value() == "5"
             assert not errors, errors[:6]
             print("Two garments in five views, shoulder isolation, admin contrast and inventory reload passed.", flush=True)
+            sys.exit(0)
+
+        if os.getenv("CHECK_EXPERIENCE_RELEASE"):
+            starter = ctx.new_page()
+            pending_script = []
+            pending_catalogue = []
+            entry_pattern = "**/assets/index-*.js"
+            api_pattern = "**/api/catalogue"
+            starter.route(entry_pattern, lambda route: pending_script.append(route))
+            starter.route(api_pattern, lambda route: pending_catalogue.append(route))
+            starter.goto(URL + "/", wait_until="commit")
+            starter.locator("#forge-boot").wait_for(state="visible")
+            assert pending_script
+            pending_script.pop().continue_()
+            starter.unroute(entry_pattern)
+            starter.locator("#forge-boot").wait_for(state="detached")
+            starter.locator(".kf-catalogue-loading").wait_for()
+            starter.wait_for_function('document.querySelector(".brand-hero video").currentTime > 0')
+            assert pending_catalogue
+            pending_catalogue.pop().abort()
+            starter.locator(".site-alert").wait_for()
+            starter.unroute(api_pattern)
+            starter.locator(".site-alert").get_by_role("button", name="Retry").click()
+            starter.locator(".kf-discovery").wait_for()
+            starter.locator(".kf-sport-caption a").click()
+            starter.wait_for_url("**/sports/*")
+            starter.locator("#content.kf-route-enter").wait_for()
+            starter.locator(".sport-editorial").wait_for()
+            assert starter.locator("#forge-boot").count() == 0
+            starter.go_back()
+            starter.locator(".kf-discovery").wait_for()
+            pending_model = []
+            model_pattern = "**/models/*.glb*"
+            starter.route(model_pattern, lambda route: pending_model.append(route))
+            with starter.expect_request(lambda request: "/models/" in request.url and ".glb" in request.url):
+                starter.goto(URL + "/studio/football-2", wait_until="domcontentloaded")
+            starter.locator(".viewport .kf-jersey-loading").wait_for()
+            for _ in range(20):
+                if pending_model:
+                    break
+                starter.wait_for_timeout(50)
+            assert pending_model
+            pending_model.pop().continue_()
+            starter.locator(".viewport .kf-jersey-loading").wait_for(state="detached")
+            starter.unroute(model_pattern)
+            starter.close()
+
+            page.goto(URL + "/admin")
+            page.locator(".kfa-kpi").first.wait_for()
+            assert page.get_by_text("Demo order value", exact=True).count() == 1
+            page.locator(".kfa-nav").get_by_role("button", name="Products", exact=True).click()
+            page.get_by_role("searchbox", name="Search products").fill("football-2")
+            page.locator(".kfa-catalogue-editor").last.locator("summary").click()
+            page.locator(".kfa-catalogue-editor[open]").get_by_role("checkbox", name="Junior", exact=True).uncheck()
+            page.get_by_role("button", name="Save product").click()
+            page.get_by_text("Saved.", exact=True).wait_for()
+            page.reload()
+            page.locator(".kfa-nav").get_by_role("button", name="Products", exact=True).click()
+            page.get_by_role("searchbox", name="Search products").fill("football-2")
+            page.locator(".kfa-catalogue-editor").last.locator("summary").click()
+            assert not page.get_by_role("checkbox", name="Junior", exact=True).is_checked()
+            page.get_by_role("checkbox", name="Junior", exact=True).check()
+            page.get_by_role("button", name="Save product").click()
+            page.get_by_text("Saved.", exact=True).wait_for()
+            page.locator(".kfa-nav").get_by_role("button", name="Patterns", exact=True).click()
+            page.get_by_label("Repeating artwork").set_input_files(str(sample_png))
+            page.get_by_alt_text("Repeating artwork preview").wait_for()
+
+            for width in [360, 390, 768, 1024, 1280, 1440, 1920]:
+                page.set_viewport_size({"width": width, "height": 900})
+                for path, marker in [("/", ".kf-discovery"), ("/admin", ".kfa-kpi")]:
+                    page.goto(URL + path)
+                    page.locator(marker).first.wait_for()
+                    assert page.evaluate("document.documentElement.scrollWidth <= innerWidth + 2"), (width, path)
+                    if os.getenv("CAPTURE_RELEASE") and path == "/" and width in (390,1440):
+                        page.locator(".kf-discovery").scroll_into_view_if_needed()
+                        page.screenshot(path=OUT / f"v12-home-{width}.png")
+                    if path == "/admin" and width <= 820:
+                        page.get_by_role("button", name="Toggle admin navigation").click()
+                        page.locator(".kfa-nav").get_by_role("button", name="Inventory", exact=True).click()
+                        page.get_by_role("searchbox", name="Search products").wait_for()
+                        assert page.evaluate("document.documentElement.scrollWidth <= innerWidth + 2")
+                if os.getenv("CAPTURE_RELEASE"):
+                    page.screenshot(path=OUT / f"v12-admin-{width}.png")
+            assert not errors, errors[:10]
+            print("Branded startup, catalogue failure/retry, route transitions, product options, artwork previews and seven responsive widths passed.", flush=True)
             sys.exit(0)
 
         # 2. Product page -> Studio (Women M 6)
@@ -368,6 +455,7 @@ try:
         page.wait_for_url("**/orders/*")
         print("7. Full Women M 6 SIMBA 07 v2 order placed", flush=True)
 
+        page.get_by_text("Demo order confirmed", exact=True).wait_for()
         page.locator(".progress-log").wait_for()
         order_url=page.url
         order=page.evaluate("""async()=>fetch('/api'+location.pathname,{headers:{Authorization:'Bearer '+JSON.parse(localStorage['kitforge:session']).token}}).then(r=>r.json())""")
@@ -408,7 +496,7 @@ try:
         page.locator(".kfa-link").first.click()
         page.wait_for_timeout(500)
         page.once("dialog",lambda d:d.accept())
-        page.locator('.kfa-row form button[type=submit],.kfa-row form button').first.click()
+        page.get_by_role('button', name='Record update', exact=True).click()
         page.locator('.kfa-status').first.wait_for()
         page.goto(order_url)
         page.locator('.progress-log li').nth(1).wait_for()

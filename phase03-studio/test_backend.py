@@ -99,7 +99,11 @@ try:
     assert req("PATCH", f"/api/admin/inventory/{product_id}", {"stock": 0}, u1["token"])[0] == 403
     assert req("PATCH", f"/api/admin/inventory/{product_id}", {"stock": 0}, catalogue_token)[0] == 200
     assert req("PATCH", f"/api/admin/products/{product_id}", {"available": True, "name": "Synthetic catalogue kit"}, catalogue_token)[0] == 200
+    assert req("PATCH", f"/api/admin/products/{product_id}", {"sizes": ["INVALID"]}, catalogue_token)[0] == 422
+    assert req("PATCH", f"/api/admin/products/{product_id}", {"fits": ["Men", "Men"]}, catalogue_token)[0] == 422
+    assert req("PATCH", f"/api/admin/products/{product_id}", {"sizes": ["S", "M"], "fits": ["Unisex"]}, catalogue_token)[0] == 200
     published = next(p for p in req("GET", "/api/catalogue")[1]["products"] if p["id"] == product_id)
+    assert published["sizes"] == ["S", "M"] and published["fits"] == ["Unisex"]
     assert published["stock"] == 0 and published["name"] == "Synthetic catalogue kit"
     assert req("PATCH", f"/api/admin/inventory/{product_id}", {"stock": None}, catalogue_token)[0] == 200
     admin_product_row = next(p for p in req("GET", "/api/admin", token=catalogue_token)[1]["products"] if p["id"] == product_id)

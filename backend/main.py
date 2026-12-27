@@ -18,7 +18,7 @@ from uuid import uuid4
 from fastapi import BackgroundTasks, FastAPI, Header, HTTPException, Request
 from pydantic import BaseModel, Field, field_validator
 
-from seed import catalogue
+from seed import SIZES, catalogue
 from integrations import (
     RAZORPAY_KEY,
     RAZORPAY_SECRET,
@@ -990,7 +990,19 @@ class ProductUpdate(BaseModel):
     palette: Literal["charcoal","blue","red","purple"] | None = None
     price: int | None = Field(default=None, ge=1, le=1000000)
     available: bool | None = None
+    sizes: list[str] | None = Field(default=None, min_length=1, max_length=len(SIZES))
+    fits: list[Literal["Unisex", "Men", "Women", "Junior"]] | None = Field(default=None, min_length=1, max_length=4)
+
     stock: int | None = Field(default=None, ge=0, le=100000)
+
+    @field_validator("sizes", "fits")
+    @classmethod
+    def distinct_product_options(cls, values, info):
+        if values is None:
+            return values
+        if len(set(values)) != len(values) or (info.field_name == "sizes" and any(size not in SIZES for size in values)):
+            raise ValueError("Choose valid, distinct options")
+        return values
 
 
 class ProductCreate(BaseModel):

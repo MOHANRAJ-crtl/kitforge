@@ -1,6 +1,7 @@
+import { JerseyLoading } from './Loading'
 import { lettering, textFields, textMetrics, textPlacement } from './garmentPlacement'
 import {lowerBody} from './looks'
-import { Suspense, useEffect, useMemo, useRef, useState } from 'react'
+import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Canvas, useFrame, useThree, useLoader } from '@react-three/fiber'
 import { OrbitControls, useGLTF } from '@react-three/drei'
 import {
@@ -729,29 +730,34 @@ export function GarmentViewport({
   canvasRef,
   onPlacement, selection, onSelect, onAreas,
 }) {
-  const [bounds,setBounds]=useState(null)
+  const garmentKey = [config.family || product.family, config.neck, config.cut].join('/')
+  const [loaded, setLoaded] = useState(null)
+  const onBounds = useCallback(bounds => setLoaded({ key: garmentKey, bounds }), [garmentKey])
   return (
-    <Canvas
-      flat
-      dpr={[1, 2]}
-      frameloop="demand"
-      camera={{ position: [0.35, 0.38, 3.65], fov: 39 }}
-      gl={{ antialias: true, preserveDrawingBuffer: true }}
-      onCreated={({ gl }) => {
-        if (canvasRef) canvasRef.current = gl.domElement
-      }}
-      fallback={
-        <p className="webgl-message">Enable WebGL to use the 3D preview.</p>
-      }
-    >
-      <hemisphereLight args={['#ffffff','#c6c6c6',1.99]}/>
-      <directionalLight intensity={1.84} position={[-4, 4, 4]} />
-      <directionalLight intensity={2.08} position={[3, 3, -4]} />
-      <directionalLight intensity={.49} position={[3, 1, 4]} />
-      <Suspense fallback={null}>
-        <Garment {...{selection,onSelect,onAreas}} onBounds={setBounds} family={config.family||product.family} config={config} onPlacement={interactive ? onPlacement : undefined} />
-      </Suspense>
-      <Camera bounds={bounds} view={view} interactive={interactive} />
-    </Canvas>
+    <div className={interactive ? "kf-viewport-canvas" : "kf-static-canvas"}>
+      <Canvas
+        flat
+        dpr={[1, 2]}
+        frameloop="demand"
+        camera={{ position: [0.35, 0.38, 3.65], fov: 39 }}
+        gl={{ antialias: true, preserveDrawingBuffer: true }}
+        onCreated={({ gl }) => {
+          if (canvasRef) canvasRef.current = gl.domElement
+        }}
+        fallback={
+          <p className="webgl-message">Enable WebGL to use the 3D preview.</p>
+        }
+      >
+        <hemisphereLight args={['#ffffff','#c6c6c6',1.99]}/>
+        <directionalLight intensity={1.84} position={[-4, 4, 4]} />
+        <directionalLight intensity={2.08} position={[3, 3, -4]} />
+        <directionalLight intensity={.49} position={[3, 1, 4]} />
+        <Suspense fallback={null}>
+          <Garment {...{selection,onSelect,onAreas}} onBounds={onBounds} family={config.family||product.family} config={config} onPlacement={interactive ? onPlacement : undefined} />
+        </Suspense>
+        <Camera bounds={loaded?.bounds} view={view} interactive={interactive} />
+      </Canvas>
+      {interactive && loaded?.key !== garmentKey && <JerseyLoading />}
+    </div>
   )
 }

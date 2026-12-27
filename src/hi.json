@@ -276,5 +276,19 @@
   "Upcoming": "आगामी",
   "Completed": "पूरा हुआ",
   "Order placed": "ऑर्डर दिया गया",
-  "Not reached": "अभी नहीं पहुँचा"
+  "Not reached": "अभी नहीं पहुँचा",
+  "Loading garment": "जर्सी लोड हो रही है",
+  "Loading catalogue": "कैटलॉग लोड हो रहा है",
+  "Saving…": "सहेजा जा रहा है…",
+  "Demo order confirmed": "डेमो ऑर्डर की पुष्टि हुई",
+  "Featured kits.": "चुनिंदा किट।",
+  "Make it your kit.": "अपनी किट ख़ुद डिज़ाइन करें।",
+  "Choose a sport": "खेल चुनें",
+  "Open this design in Studio": "यह डिज़ाइन स्टूडियो में खोलें",
+  "Start designing": "डिज़ाइन शुरू करें",
+  "In stock": "स्टॉक में है",
+  "Low stock": "कम स्टॉक",
+  "Out of stock": "स्टॉक में नहीं है",
+  "Back view": "पीछे का दृश्य",
+  "Front view": "सामने का दृश्य"
 }

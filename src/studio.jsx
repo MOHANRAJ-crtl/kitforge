@@ -283,8 +283,8 @@ export default function Studio({
   const [expanded,expand]=useState(false)
   const [row,previewRow]=useState(-1)
   const [template,previewTemplate]=useState(null)
-  const [showPhoto,setShowPhoto]=useState(false)
-  const [showSuggest,setShowSuggest]=useState(false)
+  const [showPhoto,setShowPhoto]=useState(() => params.get('tool') === 'photo')
+  const [showSuggest,setShowSuggest]=useState(() => params.get('tool') === 'suggestions')
   const group=useRef(null)
   const [busy, setBusy] = useState(false)
   const canvas = useRef(null)
@@ -540,7 +540,7 @@ export default function Studio({
       <b>3D Designer</b><Language/>
       <button aria-label={t('Undo')} disabled={!data.past.length} onClick={()=>dispatch({type:'undo'})}><Undo2/></button>
       <button aria-label={t('Redo')} disabled={!data.future.length} onClick={()=>dispatch({type:'redo'})}><Redo2/></button>
-      <button className="kfsave" aria-label={t('Save design')} disabled={busy||!!template} onClick={()=>save()}><Bookmark/><span>{t('Save')}</span></button>
+      <button className="kfsave" aria-label={t('Save design')} disabled={busy||!!template} onClick={()=>save()}><Bookmark/><span>{busy ? t('Saving…') : t('Save')}</span></button>
       <button className="kfreview" onClick={()=>{previewTemplate(null);setStep(!step);setMessage('')}}>{t(step?'Edit':'Review kit')}<ArrowRight size={19}/></button>
     </header>
     <nav aria-label="Customization tools">{tabs.map(([name,Icon])=><button key={name} aria-pressed={!step&&name===tab} onClick={()=>{
@@ -786,6 +786,6 @@ export default function Studio({
     </aside>
     {showPhoto&&<PhotoToJersey product={product} currentConfig={d} session={session} onClose={()=>setShowPhoto(false)} onApply={next=>{set(next);setShowPhoto(false);setTab('Colours');setMessage('Reconstructed design applied. Use Undo to revert.')}}/>}
     {showSuggest&&<DesignSuggestions product={product} currentConfig={d} onClose={()=>setShowSuggest(false)} onApply={next=>{set(next);setShowSuggest(false);setTab('Colours');setMessage('Suggested design applied. Use Undo to revert.')}}/>}
-    {message&&<button role="status" className="kfnotice" onClick={()=>setMessage('')}>{message} &times;</button>}
+    {message&&<button role="status" className={message.startsWith('Saved ') ? "kfnotice kfnotice-saved" : "kfnotice"} onClick={()=>setMessage('')}>{message} &times;</button>}
   </main>
 }

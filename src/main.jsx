@@ -1,6 +1,6 @@
 import {t, Language} from './language'
 import '@fontsource/barlow-condensed/700.css'
-import { Component, lazy, Suspense, useEffect, useState } from 'react'
+import { Component, lazy, Suspense, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import {
   BrowserRouter,
@@ -10,6 +10,7 @@ import {
   Routes,
   useLocation,
   useNavigate,
+  useNavigationType,
   useParams,
   useSearchParams,
 } from 'react-router-dom'
@@ -24,6 +25,8 @@ import {
 } from 'lucide-react'
 import '@fontsource-variable/inter'
 import './style.css'
+import { CatalogueSkeleton, RouteLoading } from './Loading'
+import './experience.css'
 import seed from './seed.json'
 import { api, ProductCard, readStore, writeStore } from './shared'
 import { Home, Product, Shop, Sports } from './storefront'
@@ -231,6 +234,8 @@ function Footer() {
           <Link to="/shop">{t('Teamwear')}</Link>
           <Link to="/studio">3D Designer</Link>
           <Link to="/bulk">{t('Bulk Orders')}</Link>
+          <Link to="/polls">{t('Team Poll')}</Link>
+          <Link to="/account">{t('Saved designs')}</Link>
         </div>
         <div>
           <strong>{t('Support')}</strong>
@@ -327,9 +332,21 @@ function App() {
     return ()=>window.removeEventListener('kitforge-language',sync)
   },[session])
   const rendering = import.meta.env.DEV && loc.pathname === '/__render'
-  useEffect(() => {
-    window.scrollTo(0, 0)
-  }, [loc.pathname])
+  const navigation = useNavigationType()
+  const scrollPositions = useRef(new Map())
+  useLayoutEffect(() => {
+    document.getElementById('forge-boot')?.remove()
+    document.getElementById('forge-start-error')?.remove()
+    const previous = history.scrollRestoration
+    history.scrollRestoration = 'manual'
+    return () => { history.scrollRestoration = previous }
+  }, [])
+  useLayoutEffect(() => {
+    window.scrollTo(0, navigation === 'POP' ? scrollPositions.current.get(loc.key) ?? 0 : 0)
+    const savePosition = () => scrollPositions.current.set(loc.key, window.scrollY)
+    window.addEventListener('scroll', savePosition, { passive: true })
+    return () => window.removeEventListener('scroll', savePosition)
+  }, [loc.key, navigation])
   const [ready,setReady]=useState(false)
   const [catalogueError, setCatalogueError] = useState('')
   const demoFallback = import.meta.env.DEV || new URLSearchParams(loc.search).get('demo') === '1'
@@ -382,9 +399,9 @@ function App() {
       setAlert(err.message)
     }
   }
-  if(!demoFallback&&!ready&&loc.pathname!=="/")return <main className="section interior" aria-live="polite">
-    {catalogueError?<><p>{catalogueError}</p><button className="button lime" onClick={refresh}>{t('Retry')}</button></>:'Loading KITFORGE...'}
-  </main>
+  const needsCatalogue = /^\/(shop|sports|studio|product|cart|checkout|wishlist)(\/|$)/.test(loc.pathname)
+  const pendingCatalogue = needsCatalogue && !demoFallback && !ready
+  const transition = navigation === 'PUSH' && loc.pathname !== '/' && !/^\/(studio|checkout|admin)(\/|$)/.test(loc.pathname)
   const props = { ...catalogue, wishlist, toggle }
   return (
     <>
@@ -413,10 +430,11 @@ function App() {
           )}
         </>
       )}
-      <div id="content">
-        <PageBoundary key={loc.pathname}><Suspense
-          fallback={<main className="section interior">Loading KITFORGE…</main>}
-        >
+      <div id="content" key={loc.pathname} className={transition ? "kf-route-enter" : undefined}>
+        <PageBoundary>{pendingCatalogue ?
+          (catalogueError ? <main className="section interior"><h1>{t('Page unavailable')}</h1><button className="button lime" onClick={refresh}>{t('Retry')}</button></main> :
+            loc.pathname.startsWith('/studio/') ? <RouteLoading studio /> : <CatalogueSkeleton />) :
+          <Suspense fallback={<RouteLoading studio={loc.pathname.startsWith('/studio/')} />}>
           <Routes>
             <Route path="/" element={<Home {...props} catalogueReady={ready || demoFallback} />} />
             <Route path="/sports" element={<Sports {...props} />} />
@@ -499,7 +517,7 @@ function App() {
             )}
             <Route path="*" element={<Missing />} />
           </Routes>
-        </Suspense></PageBoundary>
+        </Suspense>}</PageBoundary>
       </div>
       {!rendering && !/^\/studio\//.test(loc.pathname) && <Footer />}
     </>

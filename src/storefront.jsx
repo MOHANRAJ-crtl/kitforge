@@ -1,7 +1,7 @@
 import {t} from './language'
 import BrandHero from './BrandHero'
 import {Inspiration,campaigns} from './editorial'
-import { useState, useEffect, useRef } from 'react'
+import { useState } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import {
   ArrowRight,
@@ -14,21 +14,15 @@ import {
   ListChecks,
   Palette,
   Search,
-  ShieldCheck,
   Shirt,
   SlidersHorizontal,
   Truck,
   UsersRound,
 } from 'lucide-react'
-import { motion, useReducedMotion, useInView } from 'motion/react'
+import { looks } from './looks'
+import { CatalogueSkeleton } from './Loading'
 import { money, ProductCard, productArt, SportCard, sportImage } from './shared'
 
-const benefits = [
-  [Truck, 'Pan-India Delivery', 'Made for teams across India'],
-  [ShieldCheck, 'Performance Fabrics', 'Designed for your game'],
-  [UsersRound, 'Team & Bulk Orders', 'Outfit your entire team'],
-  [Palette, 'Full Customization', 'Make every detail yours'],
-]
 const order = [
   'cricket',
   'football',
@@ -40,10 +34,11 @@ const order = [
   'field-hockey',
 ]
 const steps = [
-  [Search, 'Choose your sport'],
-  [Palette, 'Customize your kit in 3D'],
-  [ListChecks, 'Personalize your team'],
-  [Box, 'Review and place a demo order'],
+  [Search, 'Choose a sport and garment', '/sports'],
+  [Palette, 'Customize your design', '/studio'],
+  [UsersRound, 'Personalize your team', '/studio'],
+  [Box, 'Place a demo order', '/shop'],
+  [ListChecks, 'Track order progress', '/tracking'],
 ]
 const faq = [
   [
@@ -75,146 +70,142 @@ const faq = [
     'Open Saved in the studio for the original product. Designs saved when signed in can be loaded from another device.',
   ],
 ]
-const campaignFrames = ['cricket', 'football', 'basketball', 'badminton']
-function Campaign() {
-  const reduced = useReducedMotion()
-  const [active, setActive] = useState(0)
-  const [playing, setPlaying] = useState(true)
-  useEffect(() => {
-    if (!playing || reduced) return
-    const timer = setInterval(() => setActive(i => (i + 1) % campaignFrames.length), 4500)
-    return () => clearInterval(timer)
-  }, [playing, reduced])
-  return <section className="motion-campaign" aria-label="KITFORGE sports campaign">
-    {campaignFrames.map((sport, i) => <img key={sport} src={sportImage({id:sport})} alt="" className={active === i ? 'campaign-frame active' : 'campaign-frame'} loading="lazy" />)}
-    <div className="campaign-copy"><p className="eyebrow">Made for the game</p><h2>Different sports.<br/>One team spirit.</h2><Link className="button lime" to="/sports">Explore all sports <ArrowRight size={18}/></Link></div>
-    <div className="campaign-controls">{campaignFrames.map((sport,i) => <button key={sport} aria-label={`Show ${sport}`} aria-pressed={active===i} onClick={()=>setActive(i)} className={active===i?'active':''}/>)}<button className="campaign-pause" onClick={()=>setPlaying(v=>!v)}>{playing?'Pause':'Play'}</button></div>
+function SportsDiscovery({ sports, products }) {
+  const [selection, setSelection] = useState(null)
+  const sport = sports.find(item => item.id === selection) ?? sports[0]
+  if (!sport) return null
+  const product = products.find(item => item.sport === sport.id)
+  return <section className="kf-discovery" aria-labelledby="discover-title">
+    <header className="kf-section-head">
+      <h2 id="discover-title">{t('Find your sport.')}</h2>
+      <Link to="/sports">{t('View all sports')} <ArrowUpRight size={18} /></Link>
+    </header>
+    <div className="kf-discovery-grid">
+      <div className="kf-sport-picker" aria-label={t('Choose a sport')}>
+        {sports.map(item => <button type="button" key={item.id} aria-pressed={item.id === sport.id} onClick={() => setSelection(item.id)}>
+          {item.name}<ArrowUpRight aria-hidden="true" size={17} />
+        </button>)}
+      </div>
+      <div className="kf-sport-feature" key={sport.id}>
+        <img src={sportImage(sport)} alt="" loading="lazy" />
+        <div className="kf-sport-caption">
+          <h3>{sport.name}</h3>
+          <Link className="button lime" to={`/sports/${sport.id}`}>{t('Shop')} {sport.name} <ArrowUpRight size={16} /></Link>
+        </div>
+      </div>
+      {product && <Link className="kf-sport-product" to={`/product/${product.id}`}>
+        <img src={productArt(product)} alt="" loading="lazy" />
+        <span>{product.name} <ArrowUpRight size={17} /></span>
+      </Link>}
+    </div>
   </section>
 }
-function Reveal({children, delay=0}) {
-  const reduced = useReducedMotion()
-  return <motion.div className="motion-reveal" initial={reduced?false:{opacity:0,y:24}} whileInView={{opacity:1,y:0}} viewport={{once:true,amount:0.12}} transition={{duration:0.55,delay:reduced?0:delay}}>{children}</motion.div>
+
+function FeaturedKit({ product, wishlist, toggle }) {
+  const [back, setBack] = useState(false)
+  const [hoverBack, setHoverBack] = useState(false)
+  const showBack = hoverBack || back
+  return <article className="kf-kit">
+    <div className="kf-kit-art">
+      <Link to={`/product/${product.id}`} onPointerEnter={e => { if (e.pointerType === 'mouse') setHoverBack(true) }} onPointerLeave={() => setHoverBack(false)}>
+        <img key={String(showBack)} src={productArt(product, showBack)} loading="lazy" alt={`${product.name} · ${showBack ? 'back' : 'front'}`} />
+      </Link>
+      <button type="button" className="kf-kit-flip" aria-pressed={back} onClick={() => setBack(value => !value)}>{back ? t('Front view') : t('Back view')}</button>
+      <button type="button" className="kf-kit-heart" aria-label={wishlist.includes(product.id) ? 'Remove from wishlist' : 'Add to wishlist'} aria-pressed={wishlist.includes(product.id)} onClick={() => toggle(product.id)}>
+        <Heart size={18} fill={wishlist.includes(product.id) ? 'currentColor' : 'none'} />
+      </button>
+    </div>
+    <div className="kf-kit-info">
+      <small>{product.sportName}</small>
+      <Link to={`/product/${product.id}`}><strong>{product.name}</strong></Link>
+      <div className="product-price"><strong>{money(product.price)}</strong><div className="swatches">
+        {product.colors.map(color => <span key={color} title={color} style={{ background: color }} />)}
+      </div></div>
+      {product.stock != null && <small>{product.stock === 0 ? t('Out of stock') : product.stock <= 10 ? t('Low stock') : t('In stock')}</small>}
+      <Link className="button outline" to={`/studio/${product.id}`}>{t('Customize Now')} <ArrowUpRight size={16} /></Link>
+    </div>
+  </article>
 }
-function StudioPromo({ reduced }) {
-  const promo = useRef(null)
-  const showTurntable = useInView(promo, { once: true, margin: '120px' })
-  return (
-    <section className="promo" ref={promo}>
-      <div>
-        <h2>
-          Your Game.
-          <br />
-          Your Design.
-        </h2>
-        <Link to="/studio" className="button lime">
-          Launch 3D Designer <ArrowUpRight size={18} />
-        </Link>
+
+function DesignShowcase({ product }) {
+  const [selected, setSelected] = useState('atlas')
+  const samples = looks.filter(look => look.hasImage)
+  const look = samples.find(item => item.id === selected) ?? samples[0]
+  return <section className="kf-design-lab" aria-labelledby="design-lab-title">
+    <div className="kf-design-preview" style={{ '--sample': look.ground }}>
+      <img key={look.id} src={`/art/looks/${product.family}-${look.id}.webp?fit=2`} alt={`${look.name} jersey preview`} loading="lazy" />
+      <span>{look.name} / {look.pattern}</span>
+    </div>
+    <div className="kf-design-copy">
+      <h2 id="design-lab-title">{t('Make it your kit.')}</h2>
+      <p>{t('Try a starting design. In the Studio, change individual panels, upload logos, and style team names, player names and numbers.')}</p>
+      <div className="kf-sample-list" aria-label={t('Starting designs')}>
+        {samples.map(item => <button type="button" key={item.id} aria-pressed={item.id === look.id} onClick={() => setSelected(item.id)}>
+          <i style={{background: item.colors[0]}} aria-hidden="true" /> {item.name}
+        </button>)}
       </div>
-      <video controls={!!reduced && showTurntable} autoPlay={showTurntable && !reduced} muted playsInline loop preload="none" poster="/media/designer-fit-poster.webp" aria-label="KitForge jersey turntable" src={showTurntable ? '/media/designer-fit-loop.mp4' : undefined} />
-    </section>
-  )
+      <Link className="button lime" to={`/studio/${product.id}?look=${look.id}`}>{t('Open this design in Studio')} <ArrowUpRight size={18} /></Link>
+    </div>
+  </section>
 }
-export function Home({ sports, products, catalogueReady, ...card }) {
-  const reduced = useReducedMotion()
-  const collection = order
-    .map((id) => sports.find((s) => s.id === id))
-    .filter(Boolean)
-  const trending = ['cricket-1', 'football-2', 'basketball-1', 'badminton-1']
-    .map((id) => products.find((p) => p.id === id))
-    .filter(Boolean)
-  return (
-    <main className="motion-home">
-      <BrandHero />
-      {catalogueReady && <>
-      <section className="benefits" aria-label="Teamwear benefits">
-        <div className="benefit-track">{[...benefits, ...benefits].map(([Icon, title, description], index) => (
-          <div key={index} aria-hidden={index >= benefits.length || undefined}>
-            <Icon size={29} strokeWidth={1.8} />
-            <span>
-              <strong>{title}</strong>
-              <small>{description}</small>
-            </span>
-          </div>
-        ))}</div>
+
+function StudioFeatures({ product }) {
+  const studio = `/studio/${product.id}`
+  const features = [
+    [Search, 'Photo-to-Jersey', 'Use a reference photo to extract a palette and suggest a pattern on your device.', `${studio}?tool=photo`],
+    [Palette, 'Design suggestions', 'Explore starting palettes and patterns from the Studio library.', `${studio}?tool=suggestions`],
+    [UsersRound, 'Team Poll', 'Collect votes on saved kit designs before your team orders.', '/polls'],
+    [ListChecks, 'Saved designs', 'Open your account to find saved kits and pick up where you left off.', '/account'],
+  ]
+  return <section className="kf-studio-features">
+    <h2>{t('Tools for the whole team.')}</h2>
+    {features.map(([Icon, title, description, href]) => <Link key={title} to={href}>
+      <Icon size={22} aria-hidden="true" /><strong>{t(title)}</strong><span>{t(description)}</span><ArrowUpRight size={19} aria-hidden="true" />
+    </Link>)}
+  </section>
+}
+
+export function Home({ sports, products, catalogueReady, wishlist, toggle }) {
+  const collection = order.map(id => sports.find(sport => sport.id === id)).filter(Boolean)
+  const featured = ['cricket-1', 'football-2', 'basketball-1', 'badminton-1']
+    .map(id => products.find(product => product.id === id)).filter(Boolean)
+  const sample = products.find(product => product.id === 'football-2' && product.family === 'jersey')
+  return <main className="motion-home kf-editorial-home">
+    <BrandHero />
+    {!catalogueReady ? <CatalogueSkeleton embedded /> : <>
+      <SportsDiscovery sports={collection} products={products} />
+      <section className="kf-featured" aria-labelledby="featured-title">
+        <header className="kf-section-head"><h2 id="featured-title">{t('Featured kits.')}</h2><Link to="/shop">{t('Shop teamwear')} <ArrowUpRight size={18} /></Link></header>
+        <div className="kf-editorial-products">{featured.map(product => <FeaturedKit key={product.id} {...{product,wishlist,toggle}} />)}</div>
       </section>
-      <Inspiration product={products.find(x=>x.id==="football-2")}/>
-      <section className="section sports-section">
-        <p className="eyebrow">Built for every game</p>
-        <h2>{t('Find your sport.')}</h2>
-        <p className="section-intro">Your sport. Your team. Your identity.</p>
-        <div className="sport-grid">
-          {collection.map((s) => (
-            <Reveal key={s.id} delay={(collection.indexOf(s)%4)*0.07}><SportCard sport={s} /></Reveal>
-          ))}
-        </div>
-        <div className="section-action">
-          <Link className="button outline" to="/sports">
-            View All Sports <ArrowRight size={18} />
-          </Link>
-        </div>
-      </section>
-      <section className="section white">
-        <h2>{t('Trending jersey designs.')}</h2>
-        <p className="section-intro">Choose a design. Make it yours.</p>
-        <div className="product-grid">
-          {trending.map((p) => (
-            <Reveal key={p.id} delay={(trending.indexOf(p)%4)*0.07}><ProductCard {...{ p, ...card }} /></Reveal>
-          ))}
+      {sample && <DesignShowcase product={sample} />}
+      <section className="kf-detail-story">
+        <div className="kf-detail-image"><img src="/media/designer-fit-poster.webp" loading="lazy" alt={t('Close-up of the Studio jersey render')} /></div>
+        <div className="kf-detail-copy">
+          <h2>{t('In the details.')}</h2>
+          <p>{t('Look closer at collars, cuffs, seams and printed panels. Rotate the garment in Studio and check how your design reads from every side.')}</p>
+          <Link to={sample ? `/studio/${sample.id}` : '/studio'} className="button outline">{t('Inspect a kit in 3D')} <ArrowUpRight size={18} /></Link>
         </div>
       </section>
-      <Campaign />
-      <section className="section">
+      <section className="kf-journey">
         <h2>{t('How customization works.')}</h2>
-        <div className="step-grid">
-          {steps.map(([Icon, title]) => (
-            <motion.div key={title} initial={reduced?false:{opacity:0,y:20}} whileInView={{opacity:1,y:0}} viewport={{once:true}} transition={{duration:0.5}}><Icon size={28}/><strong>{t(title)}</strong></motion.div>
-          ))}
-        </div>
+        <ol>{steps.map(([Icon, title, href], index) => <li key={title}><Link to={href}>
+          <span>0{index+1}</span><Icon size={23} aria-hidden="true" /><strong>{t(title)}</strong><ArrowUpRight size={15} aria-hidden="true" />
+        </Link></li>)}</ol>
       </section>
-      <StudioPromo reduced={reduced} />
-      <section className="section split white">
-        <div>
-          <h2>{t('Team and bulk orders.')}</h2>
-          <p className="section-intro">
-            Kits for schools, academies, clubs, companies and tournament teams.
-          </p>
-          <Link className="button lime" to="/bulk">
-            Request a Quote <ArrowRight size={18} />
-          </Link>
-        </div>
-        <div>
-          <h2>{t('Why KITFORGE?')}</h2>
-          <ul className="tick-list">
-            {[
-              'Customize colours, patterns and logos in 3D',
-              'Choose from 48 sports and activity categories',
-              'Order with individual player sizes and details',
-            ].map((x) => (
-              <li key={x}>
-                <Check size={18} />
-                {x}
-              </li>
-            ))}
-          </ul>
-        </div>
-      </section>
+      {sample && <StudioFeatures product={sample} />}
       <section className="section faq">
-        <div>
-          <CircleHelp />
-          <h2>{t('Frequently asked questions.')}</h2>
-        </div>
-        <div>
-          {faq.map(([q, a]) => (
-            <details key={q}>
-              <summary>{q}</summary>
-              <p>{a}</p>
-            </details>
-          ))}
+        <div><CircleHelp /><h2>{t('Frequently asked questions.')}</h2></div>
+        <div>{faq.map(([q,a]) => <details key={q}><summary>{t(q)}</summary><p>{t(a)}</p></details>)}
+          <Link to="/bulk">{t('Request a team quote')} <ArrowUpRight size={16} /></Link>
         </div>
       </section>
-      </>}
-    </main>
-  )
+      <section className="kf-closing">
+        <img src="/art/athletes/football.webp" loading="lazy" alt="" />
+        <div><h2>{t('Take the field in your own design.')}</h2><Link className="button lime" to="/studio">{t('Start designing')} <ArrowUpRight size={18} /></Link></div>
+      </section>
+    </>}
+  </main>
 }
 export function Breadcrumb({ items }) {
   return (

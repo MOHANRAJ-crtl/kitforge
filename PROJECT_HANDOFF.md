@@ -1,3 +1,24 @@
+# KITFORGE V1.2 release checkpoint
+
+V1.2 continues the verified V1.1 commit `333e751ad8f24ce331d171fa8f525bb328b65a5c`. The V1.1 build, revision and handoff are saved in `backups/v1.2-333e751/`. Redeploy that revision for rollback. Backups, screenshots, test SQLite and reference files stay local.
+
+## Storefront and motion
+
+- FORGE IN MOTION starts in the static document using the existing logo paths, CSS technical lines, a wordmark reveal and an indeterminate indicator. It becomes visible after 220 ms and clears when React mounts, regardless of animation progress. A timed reload link handles a failed entry bundle. The home hero remains in its original component, starts before catalogue readiness, and uses the same poster, video and reduced-motion logic.
+- Internal storefront pushes use a short CSS entrance. Checkout and the Studio bypass it. Browser history positions are tracked separately from route animation. Catalogue skeletons, the Studio SVG jersey, save feedback and a confirmed demo-order state cover contextual waits.
+- The home page uses supported sports and product records, existing front and back art, selectable Studio looks, garment detail imagery, an illustrated order journey and direct routes into existing team tools. The selected look transfers through the existing `look` parameter. Photo-to-Jersey and design suggestions accept a direct Studio tool link.
+- Admin is code-split behind the existing role gate. Its workspace adds a collapsible navigation rail, real order metrics and distribution, a work queue, a date-filtered order table, a versioned fulfillment inspector and contextual save feedback. Catalogue changes keep approved assets and validate size and fit selections. Inventory stays manual with untracked quantities represented separately from zero stock. Pattern files preview locally before publication.
+
+## Performance and verification
+
+Three cold Chromium runs per viewport used 75 ms network latency, 6 Mbit/s download and a 450 ms catalogue server delay against local production asset builds. Median playback began at 1,470 ms on V1.1 and 1,263 ms on V1.2 at 1440 px, and 1,472 ms versus 1,265 ms at 390 px. Poster response completion was 277 to 283 ms and 271 to 283 ms respectively. Each run made one campaign-video request. Reduced motion kept the poster and allowed manual play.
+
+Run `npm run build`, the existing Node model-logic checks, `python phase03-studio/test_backend.py` and `python tools/smoke_api.py`. The browser suite serves the current production build from an isolated SQLite backend. Use `CHECK_EXPERIENCE_RELEASE=1` for the loader, forced catalogue retry, delayed GLB, admin form and responsive checks. Use `CHECK_TEXT_RELEASE=1` for independent text styles and run without a flag for the end-to-end demo checkout and tracking flow. The production build, panel and design-logic checks, FastAPI tests, API smoke test, full synthetic browser regression and independent text-save test passed. The focused browser suite verified the delayed GLB, retry behavior, product options and artwork previews. Home and admin passed at 360, 390, 768, 1024, 1280, 1440 and 1920 px with no recorded browser errors or page overflow. The production build retains its Three.js chunk-size warning. Physical-device validation and native-speaker review remain open.
+
+After a normal push to main, check `https://kitforge.onrender.com/api/health` for the matching commit and demo mode. Verify the homepage, direct Studio URLs, tracking and admin sign-in gate without writing production data.
+
+## V1.1 history
+
 # KITFORGE V1.1 release checkpoint
 
 The last verified production baseline is GitHub main and Render revision `9ddd6555b83d73853cdf31562e5c755432187fea`. This work started from the same revision on `release/kitforge-b620ca1`. The pre-existing uncommitted edits and handoff are copied to `backups/v1.1-9ddd655/`. Reference screenshots, prior builds, generated evidence, local databases and Blender sources stay outside the release commit. Roll back by redeploying the verified Render revision.
