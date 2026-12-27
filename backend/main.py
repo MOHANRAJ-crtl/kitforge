@@ -40,12 +40,22 @@ ROOT = Path(__file__).resolve().parent
 DB = os.getenv("SQLITE_PATH", str(ROOT / "kitforge.sqlite3"))
 SECRET = (os.getenv("JWT_SECRET") or secrets.token_hex(32)).encode()
 mongo = None
-if os.getenv("MONGO_URI"):
+if "MONGO_URI" in os.environ or os.getenv("RENDER") == "true" or os.getenv("RENDER_GIT_COMMIT"):
     from pymongo import MongoClient
+    from pymongo.errors import DocumentTooLarge, PyMongoError
 
-    mongo = MongoClient(os.environ["MONGO_URI"], serverSelectionTimeoutMS=5000)[
-        os.getenv("MONGO_DB", "kitforge")
-    ]
+    if not os.getenv("MONGO_URI", "").strip():
+        raise RuntimeError("MONGO_URI is required. Refusing temporary SQLite.")
+    if not os.getenv("JWT_SECRET"):
+        raise RuntimeError("MongoDB requires a persistent JWT_SECRET")
+    try:
+        client = MongoClient(
+            os.environ["MONGO_URI"], maxPoolSize=25, waitQueueTimeoutMS=10000,
+            serverSelectionTimeoutMS=10000, connectTimeoutMS=10000, socketTimeoutMS=20000,
+        )
+        mongo = client[os.getenv("MONGO_DB", "kitforge")]
+    except (PyMongoError, ValueError, TypeError):
+        raise RuntimeError("Invalid MongoDB configuration. Check the URI and database name.") from None
 
 
 def write(bucket, key, value, create=False):
@@ -130,6 +140,13 @@ async def lifespan(app):
             db.execute(
                 "CREATE TABLE IF NOT EXISTS records (bucket TEXT, id TEXT, data TEXT NOT NULL, PRIMARY KEY(bucket,id))"
             )
+    else:
+        try:
+            mongo.command("ping")
+            for bucket in ("orders", "designs", "polls"):
+                mongo[bucket].create_index("owner")
+        except PyMongoError:
+            raise RuntimeError("MongoDB unavailable. Check network access and database permissions.") from None
     admin, password = os.getenv("ADMIN_EMAIL"), os.getenv("ADMIN_PASSWORD")
     if admin and password:
         email = admin.strip().lower()
@@ -150,11 +167,24 @@ async def lifespan(app):
                 },
                 create=True,
             )
-    yield
+    try:
+        yield
+    finally:
+        if mongo is not None:
+            client.close()
 
 
 app = FastAPI(title="KITFORGE API", lifespan=lifespan)
 SPORTS, PRODUCTS = catalogue()
+
+if mongo is not None:
+    from fastapi.responses import JSONResponse
+
+    @app.exception_handler(PyMongoError)
+    async def database_error(request, exc):
+        if isinstance(exc, DocumentTooLarge):
+            return JSONResponse({"detail": "Record too large. Reduce the number or size of images."}, status_code=413)
+        return JSONResponse({"detail": "Database unavailable. Please try again."}, status_code=503)
 
 
 @app.middleware("http")
@@ -836,11 +866,14 @@ def delete_record(bucket, key):
 
 @app.get("/api/health")
 def health():
+    if mongo is not None:
+        mongo.command("ping")
     revision = os.getenv("RENDER_GIT_COMMIT", "")
     return {
         "ok": True,
         "mode": "razorpay" if payments_enabled() else "demo",
         "schemaVersion": 2,
+        "storage": "mongodb" if mongo is not None else "sqlite",
         "revision": revision if re.fullmatch(r"[0-9a-f]{40}", revision) else None,
     }
 

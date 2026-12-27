@@ -77,7 +77,8 @@ be_env["SQLITE_PATH"] = os.path.join(tmpdir.name, "qa.sqlite3")
 be_env["JWT_SECRET"] = "qa-secret-key-at-least-32-characters-long-99999"
 be_env["ADMIN_EMAIL"] = "admin@kitforge.test"
 be_env["ADMIN_PASSWORD"] = "AdminStrongPass123!"
-be_env.pop("MONGO_URI", None)
+from qa_storage import isolate_storage
+isolate_storage(be_env)
 be_env.pop("RAZORPAY_KEY", None)
 
 import shutil

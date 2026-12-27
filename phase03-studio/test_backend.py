@@ -49,7 +49,8 @@ env["SQLITE_PATH"] = os.path.join(tmpdir.name, "test.sqlite3")
 env["JWT_SECRET"] = "test-secret-key-at-least-32-characters-long-12345"
 env["ADMIN_EMAIL"] = "admin@kitforge.test"
 env["ADMIN_PASSWORD"] = "AdminStrongPass123!"
-env.pop("MONGO_URI", None)
+from qa_storage import isolate_storage
+isolate_storage(env)
 for name in list(env):
     if name.startswith(("RAZORPAY", "SHIPROCKET", "SMTP", "RESEND")):
         env.pop(name)
@@ -72,6 +73,7 @@ try:
         raise RuntimeError("Isolated backend failed to start")
 
     assert data["schemaVersion"] == 2
+    assert data["storage"] == ("mongodb" if "MONGO_URI" in env else "sqlite")
     st, cat = req("GET", "/api/catalogue")
     assert st == 200
     product = next(p for p in cat["products"] if p["id"] == "football-2")
@@ -305,7 +307,7 @@ try:
     assert req("GET", "/api/preferences", token=u1["token"])[1]["address"] == prefs["address"]
     assert req("GET", "/api/orders", token=u1["token"])[1][0]["id"] == order["id"]
     assert req("GET", f"/api/designs/{did}", token=u1["token"])[0] == 200
-    print("Restart with persistent SQLite and signing secret passed")
+    print("Restart with persistent storage and signing secret passed")
 
     # Delete poll & design as owner
     assert req("DELETE", f"/api/polls/{pid}", token=u1["token"])[0] == 200
